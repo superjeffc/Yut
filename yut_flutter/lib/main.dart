@@ -138,7 +138,9 @@ class YutApp extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (_) => GameController(isComputerPlaying: true),
       child: MaterialApp(
-        title: 'Yut Game',
+        title: kIsWeb
+            ? 'Yut Game – Play Yut Nori (윷놀이) Korean Board Game Online'
+            : 'Yut Game',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,

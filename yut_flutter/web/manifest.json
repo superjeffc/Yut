@@ -1,11 +1,12 @@
 {
-    "name": "Yut Game",
+    "name": "Yut Game – Korean Strategy Board Game",
     "short_name": "Yut Game",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Yut Board Game",
+    "background_color": "#1E262C",
+    "theme_color": "#1E262C",
+    "description": "Play Yut (Yut Nori / 윷놀이), the traditional Korean strategy board game, free online vs AI, local 2-player, or real-time multiplayer.",
+    "categories": ["games", "board", "strategy"],
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

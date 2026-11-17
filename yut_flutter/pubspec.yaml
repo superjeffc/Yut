@@ -1,5 +1,5 @@
 name: yut_flutter
-description: "A new Flutter project."
+description: "Yut (Yut Nori / 윷놀이) – Cross-platform Korean strategy board game with AI, local 2-player, and real-time online multiplayer."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
