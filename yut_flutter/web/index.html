@@ -180,6 +180,108 @@
         bgMusic.pause();
       }
     }
+
+    var _sfxCtx = null;
+    function _getSfxCtx() {
+      try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!_sfxCtx) _sfxCtx = new AudioCtx();
+        if (_sfxCtx.state === 'suspended') _sfxCtx.resume();
+        return _sfxCtx;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function _playTone(ctx, freq, startOffset, duration, type, gainVal, endFreq) {
+      var now = ctx.currentTime + startOffset;
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainVal || 0.16, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playYutSfx(kind) {
+      var ctx = _getSfxCtx();
+      if (!ctx) return;
+      try {
+        if (kind === 'throw') {
+          // Wooden Yut stick clatter burst
+          var freqs = [340, 480, 290, 560, 410];
+          for (var i = 0; i < freqs.length; i++) {
+            _playTone(ctx, freqs[i], i * 0.055, 0.065, 'triangle', 0.14, freqs[i] * 0.65);
+          }
+        } else if (kind === 'land') {
+          _playTone(ctx, 260, 0, 0.09, 'triangle', 0.18, 170);
+          _playTone(ctx, 390, 0.04, 0.08, 'triangle', 0.12, 240);
+        } else if (kind === 'hop') {
+          _playTone(ctx, 420, 0, 0.075, 'sine', 0.12, 620);
+        } else if (kind === 'capture') {
+          _playTone(ctx, 523.25, 0, 0.12, 'triangle', 0.22, 659.25);
+          _playTone(ctx, 783.99, 0.09, 0.18, 'triangle', 0.22, 1046.5);
+        } else if (kind === 'stack') {
+          _playTone(ctx, 440, 0, 0.10, 'sine', 0.16);
+          _playTone(ctx, 554.37, 0.08, 0.14, 'sine', 0.16);
+        } else if (kind === 'bonus') {
+          _playTone(ctx, 523.25, 0, 0.11, 'triangle', 0.20);
+          _playTone(ctx, 659.25, 0.09, 0.11, 'triangle', 0.20);
+          _playTone(ctx, 783.99, 0.18, 0.13, 'triangle', 0.20);
+          _playTone(ctx, 1046.5, 0.27, 0.24, 'triangle', 0.22);
+        } else if (kind === 'backdo') {
+          _playTone(ctx, 420, 0, 0.14, 'sawtooth', 0.10, 290);
+          _playTone(ctx, 290, 0.12, 0.20, 'sawtooth', 0.10, 195);
+        } else if (kind === 'finish') {
+          _playTone(ctx, 587.33, 0, 0.10, 'triangle', 0.18);
+          _playTone(ctx, 880, 0.09, 0.22, 'triangle', 0.20);
+        } else if (kind === 'win') {
+          _playTone(ctx, 523.25, 0, 0.14, 'triangle', 0.22);
+          _playTone(ctx, 659.25, 0.12, 0.14, 'triangle', 0.22);
+          _playTone(ctx, 783.99, 0.24, 0.14, 'triangle', 0.22);
+          _playTone(ctx, 1046.5, 0.36, 0.42, 'triangle', 0.25);
+        } else if (kind === 'lose') {
+          _playTone(ctx, 392, 0, 0.18, 'sine', 0.16);
+          _playTone(ctx, 349.23, 0.16, 0.18, 'sine', 0.16);
+          _playTone(ctx, 293.66, 0.32, 0.35, 'sine', 0.16);
+        } else if (kind === 'match') {
+          _playTone(ctx, 659.25, 0, 0.11, 'sine', 0.20);
+          _playTone(ctx, 880, 0.11, 0.11, 'sine', 0.20);
+          _playTone(ctx, 1174.66, 0.22, 0.26, 'sine', 0.22);
+        } else if (kind === 'emote') {
+          _playTone(ctx, 580, 0, 0.08, 'sine', 0.14, 820);
+        } else {
+          _playTone(ctx, 520, 0, 0.045, 'sine', 0.09, 600);
+        }
+      } catch (_) {}
+    }
+
+    function getQueryParam(name) {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        return params.get(name) || "";
+      } catch (_) {
+        return "";
+      }
+    }
+
+    function clearQueryParams() {
+      try {
+        if (window.history && window.history.replaceState && window.location.search) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      } catch (_) {}
+    }
+
     function removeLoader() {
       var loader = document.getElementById('loading-indicator');
       if (loader) {

@@ -1,8 +1,8 @@
 import 'piece.dart';
 
 class Player {
-  int score = 0;      // First to 4 wins
-  int numPieces = 0;  // Number of active pieces on the board
+  int score = 0; // First to targetScore (default 4, or 3 in Blitz) wins
+  int numPieces = 0; // Number of active + finished pieces entered
 
   late List<Piece> pieces;
 
@@ -10,8 +10,9 @@ class Player {
     pieces = List.generate(4, (_) => Piece());
   }
 
-  // Finds the next available piece (from index 0 to 3) off the board
-  int findAvailablePiece() {
+  // Finds the next available piece off the board
+  int findAvailablePiece({int maxPieces = 4}) {
+    if (numPieces >= maxPieces) return -1;
     for (int i = 0; i < 4; i++) {
       if (pieces[i].location == -1) {
         return i;
@@ -24,12 +25,12 @@ class Player {
     return numPieces == score;
   }
 
-  bool hasAllPiecesOnBoard() {
-    return numPieces == 4;
+  bool hasAllPiecesOnBoard({int maxPieces = 4}) {
+    return numPieces >= maxPieces;
   }
 
-  bool hasWon() {
-    return score == 4;
+  bool hasWon({int targetScore = 4}) {
+    return score >= targetScore;
   }
 
   void reset() {

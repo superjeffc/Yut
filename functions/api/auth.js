@@ -1,3 +1,18 @@
+async function ensureOnlineColumns(db) {
+  const cols = [
+    "ALTER TABLE users ADD COLUMN online_games INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN online_wins INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN online_losses INTEGER DEFAULT 0",
+  ];
+  for (const sql of cols) {
+    try {
+      await db.prepare(sql).run();
+    } catch (_) {
+      // Column already exists
+    }
+  }
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -62,14 +77,11 @@ export async function onRequest(context) {
       }
 
       const payload = await verifyRes.json();
-      const allowedAuds = [
-        env.GOOGLE_CLIENT_ID || "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com",
-        env.ANDROID_GOOGLE_CLIENT_ID || "223698446706-bsii8tatf0giceemon51hj50c7u2pvn9.apps.googleusercontent.com",
-        "223698446706-bsii8tatf0giceemon51hj50c7u2pvn9.apps.googleusercontent.com"
-      ];
       const googleId = payload.sub;
       const email = payload.email;
       const name = payload.given_name || (payload.name ? payload.name.split(" ")[0] : "Player");
+
+      await ensureOnlineColumns(db);
 
       // Check if user exists in D1 SQL
       let user = await db.prepare("SELECT * FROM users WHERE google_id = ?").bind(googleId).first();
@@ -79,13 +91,27 @@ export async function onRequest(context) {
       const localGames = body.games || 0;
       const localWins = body.wins || 0;
       const localLosses = body.losses || 0;
+      const localOnlineGames = body.onlineGames || 0;
+      const localOnlineWins = body.onlineWins || 0;
+      const localOnlineLosses = body.onlineLosses || 0;
 
       if (!user) {
-        // Create user
         await db.prepare(
-          "INSERT INTO users (google_id, email, name, coins, unlocked_animals, games, wins, losses) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO users (google_id, email, name, coins, unlocked_animals, games, wins, losses, online_games, online_wins, online_losses) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
-        .bind(googleId, email, name, localCoins, localAnimals.join(" "), localGames, localWins, localLosses)
+        .bind(
+          googleId,
+          email,
+          name,
+          localCoins,
+          localAnimals.join(" "),
+          localGames,
+          localWins,
+          localLosses,
+          localOnlineGames,
+          localOnlineWins,
+          localOnlineLosses
+        )
         .run();
 
         user = {
@@ -93,7 +119,10 @@ export async function onRequest(context) {
           unlocked_animals: localAnimals.join(" "),
           games: localGames,
           wins: localWins,
-          losses: localLosses
+          losses: localLosses,
+          online_games: localOnlineGames,
+          online_wins: localOnlineWins,
+          online_losses: localOnlineLosses,
         };
       }
 
@@ -102,19 +131,35 @@ export async function onRequest(context) {
       const dbGames = user.games || 0;
       const dbWins = user.wins || 0;
       const dbLosses = user.losses || 0;
+      const dbOnlineGames = user.online_games || 0;
+      const dbOnlineWins = user.online_wins || 0;
+      const dbOnlineLosses = user.online_losses || 0;
 
-      // Merge (take max/union)
-      const mergedCoins = Math.max(localCoins, dbCoins);
+      // Merge (take max/union; if coinsSpent flag is sent after purchase, respect lower local coins)
+      const mergedCoins = body.coinsSpent ? localCoins : Math.max(localCoins, dbCoins);
       const mergedAnimalsSet = new Set([...localAnimals, ...dbAnimals]);
       const mergedAnimals = Array.from(mergedAnimalsSet).join(" ");
       const mergedGames = Math.max(localGames, dbGames);
       const mergedWins = Math.max(localWins, dbWins);
       const mergedLosses = Math.max(localLosses, dbLosses);
+      const mergedOnlineGames = Math.max(localOnlineGames, dbOnlineGames);
+      const mergedOnlineWins = Math.max(localOnlineWins, dbOnlineWins);
+      const mergedOnlineLosses = Math.max(localOnlineLosses, dbOnlineLosses);
 
       await db.prepare(
-        "UPDATE users SET coins = ?, unlocked_animals = ?, games = ?, wins = ?, losses = ? WHERE google_id = ?"
+        "UPDATE users SET coins = ?, unlocked_animals = ?, games = ?, wins = ?, losses = ?, online_games = ?, online_wins = ?, online_losses = ? WHERE google_id = ?"
       )
-      .bind(mergedCoins, mergedAnimals, mergedGames, mergedWins, mergedLosses, googleId)
+      .bind(
+        mergedCoins,
+        mergedAnimals,
+        mergedGames,
+        mergedWins,
+        mergedLosses,
+        mergedOnlineGames,
+        mergedOnlineWins,
+        mergedOnlineLosses,
+        googleId
+      )
       .run();
 
       return new Response(
@@ -128,6 +173,9 @@ export async function onRequest(context) {
           games: mergedGames,
           wins: mergedWins,
           losses: mergedLosses,
+          onlineGames: mergedOnlineGames,
+          onlineWins: mergedOnlineWins,
+          onlineLosses: mergedOnlineLosses,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );

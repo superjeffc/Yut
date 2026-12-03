@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,15 +14,17 @@ void playBackgroundMusic() async {
     } else {
       await _bgPlayer!.resume();
     }
-  } catch (e) {
-    print("Audio error: $e");
-  }
+  } catch (_) {}
 }
 
 void pauseBackgroundMusic() async {
   try {
     await _bgPlayer?.pause();
   } catch (_) {}
+}
+
+void playWebSfx(String kind) {
+  // Handled by SoundService on native platforms via synthesized PCM WAV BytesSource
 }
 
 void removeLoader() {}
@@ -35,15 +36,17 @@ void openExternalUrl(String url) async {
     if (!launched) {
       await launchUrl(uri, mode: LaunchMode.platformDefault);
     }
-  } catch (e) {
-    print("URL Launch Error: $e");
-  }
+  } catch (_) {}
 }
 
-void triggerGoogleAuth(void Function(String) onSuccess, void Function(String) onError) async {
+void triggerGoogleAuth(
+  void Function(String) onSuccess,
+  void Function(String) onError,
+) async {
   try {
     final GoogleSignIn googleSignIn = GoogleSignIn(
-      serverClientId: "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com",
+      serverClientId:
+          "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com",
       scopes: ['email', 'profile'],
     );
     try {
@@ -75,3 +78,15 @@ void reloadPage() {}
 String getWsUrl(String pathAndParams) {
   return "wss://yut-game.pages.dev$pathAndParams";
 }
+
+String getApiBaseUrl() {
+  return "https://yut-game.pages.dev";
+}
+
+String getShareBaseUrl() {
+  return "https://yut.superjeffc.com";
+}
+
+String getInitialQueryParam(String name) => "";
+
+void clearUrlQueryParams() {}
