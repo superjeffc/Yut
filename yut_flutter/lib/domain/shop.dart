@@ -608,8 +608,9 @@ class Shop {
   // ============================================================================
   Future<Map<String, int>> fetchLobbyStatus() async {
     try {
+      final ts = DateTime.now().millisecondsSinceEpoch;
       final res = await http
-          .get(Uri.parse(_getApiUrl("/api/ws/lobby?action=status")))
+          .get(Uri.parse(_getApiUrl("/api/ws/lobby?action=status&t=$ts")))
           .timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);

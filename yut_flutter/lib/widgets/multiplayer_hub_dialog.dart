@@ -44,6 +44,8 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   int? _myRank;
 
   bool _didTriggerOutdated = false;
+  bool _navigatedToMatch = false;
+  MatchmakingService? _mmRef;
 
   @override
   void initState() {
@@ -61,13 +63,22 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<MatchmakingService>().refreshLobbyStatus();
+        _mmRef = context.read<MatchmakingService>();
+        _mmRef!.refreshLobbyStatus();
       }
     });
   }
 
   @override
   void dispose() {
+    // If user dismissed dialog while foreground-searching (not background mode), leave queue immediately!
+    final mm = _mmRef;
+    if (!_navigatedToMatch &&
+        mm != null &&
+        mm.isSearching &&
+        !mm.isBackgroundMode) {
+      Future.microtask(() => mm.cancelSearch(silent: true));
+    }
     _tabController.dispose();
     _joinRoomCtrl.dispose();
     _joinAsyncCtrl.dispose();
@@ -86,6 +97,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
       background: false,
       onMatch: (match) {
         if (!mounted) return;
+        _navigatedToMatch = true;
         widget.controller.configureOnlineMatch(
           roomId: match.roomId,
           playerIndex: match.playerIndex,

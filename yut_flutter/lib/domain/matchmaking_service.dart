@@ -30,6 +30,8 @@ class MatchmakingService extends ChangeNotifier {
   Timer? _presenceTimer;
   Timer? _bannerTimer;
   Timer? _pingTimer;
+  Timer? _postCancelRefreshTimer;
+  bool _disposed = false;
 
   bool isSearching = false;
   bool isBackgroundMode = false;
@@ -58,6 +60,7 @@ class MatchmakingService extends ChangeNotifier {
 
   Future<void> refreshLobbyStatus() async {
     final status = await Shop.instance.fetchLobbyStatus();
+    if (_disposed) return;
     waitingCount = status["waitingCount"] ?? 0;
     activeMatches = status["activeMatches"] ?? 0;
     onlineCount = status["onlineCount"] ?? 0;
@@ -238,13 +241,39 @@ class MatchmakingService extends ChangeNotifier {
   }
 
   void cancelSearch({bool silent = false}) {
+    final bool wasSearching = isSearching;
+    _postCancelRefreshTimer?.cancel();
+    _postCancelRefreshTimer = null;
+
+    if (wasSearching && _lobbyChannel != null) {
+      try {
+        _lobbyChannel!.sink.add(jsonEncode({"type": "leave"}));
+      } catch (_) {}
+    }
+
     _stopSocketOnly();
     isSearching = false;
     isBackgroundMode = false;
     waitSeconds = 0;
     onImmediateMatch = null;
+
+    if (wasSearching) {
+      // Optimistically update counts immediately so UI never lags on stale "1 online"
+      if (waitingCount > 0) {
+        waitingCount = max(0, waitingCount - 1);
+      }
+      onlineCount = waitingCount + activeMatches * 2;
+      _postCancelRefreshTimer = Timer(const Duration(milliseconds: 300), () {
+        if (!_disposed && !isSearching) {
+          refreshLobbyStatus();
+        }
+      });
+    }
+
     if (!silent) {
       statusMessage = "Search cancelled";
+      notifyListeners();
+    } else if (wasSearching) {
       notifyListeners();
     }
   }
@@ -283,8 +312,10 @@ class MatchmakingService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _presenceTimer?.cancel();
     _bannerTimer?.cancel();
+    _postCancelRefreshTimer?.cancel();
     _stopSocketOnly();
     super.dispose();
   }

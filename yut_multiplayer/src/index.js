@@ -80,6 +80,7 @@ export class YutLobby extends DurableObject {
             type: "ping",
             waitingCount: this.queue.length,
             activeMatches: this._getActiveMatchesCount(),
+            onlineCount: this.queue.length + this._getActiveMatchesCount() * 2,
           });
         }
       }
@@ -152,7 +153,11 @@ export class YutLobby extends DurableObject {
           minClientVersion: MIN_CLIENT_VERSION,
         }),
         {
-          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
         }
       );
     }
@@ -263,13 +268,29 @@ export class YutLobby extends DurableObject {
     server.addEventListener("message", (msg) => {
       try {
         const data = JSON.parse(msg.data);
+        if (data.type === "leave") {
+          this._removeFromQueue(server);
+          const waitingCount = this.queue.length;
+          const activeMatches = this._getActiveMatchesCount();
+          safeSend(server, {
+            type: "left",
+            waitingCount,
+            activeMatches,
+            onlineCount: waitingCount + activeMatches * 2,
+          });
+          try { server.close(); } catch (_) {}
+          return;
+        }
         if (data.type === "pong" || data.type === "ping") {
           entry.lastSeen = Date.now();
           if (data.type === "ping") {
+            const waitingCount = this.queue.length;
+            const activeMatches = this._getActiveMatchesCount();
             safeSend(server, {
               type: "pong",
-              waitingCount: this.queue.length,
-              activeMatches: this._getActiveMatchesCount(),
+              waitingCount,
+              activeMatches,
+              onlineCount: waitingCount + activeMatches * 2,
             });
           }
         }
@@ -491,7 +512,11 @@ export class YutGameRoom extends DurableObject {
           targetScore: this.gameState.targetScore,
         }),
         {
-          headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
         }
       );
     }

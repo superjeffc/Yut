@@ -135,6 +135,20 @@ void main() {
       expect(controller.board.rollArray[1], 1);
     });
 
+    test('MatchmakingService decrements online/waiting count immediately on cancelSearch', () {
+      final mm = MatchmakingService();
+      mm.isSearching = true;
+      mm.waitingCount = 1;
+      mm.onlineCount = 1;
+      mm.activeMatches = 0;
+
+      mm.cancelSearch();
+      expect(mm.isSearching, isFalse);
+      expect(mm.waitingCount, 0);
+      expect(mm.onlineCount, 0);
+      mm.dispose();
+    });
+
     test('Daily quests track progress and award coins when claimed', () {
       final shop = Shop.instance;
       final beforeCoins = shop.getCoins();
