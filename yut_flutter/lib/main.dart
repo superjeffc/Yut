@@ -394,7 +394,6 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
     final controller = Provider.of<GameController>(context);
     final mm = context.watch<MatchmakingService>();
     final shop = Shop.instance;
@@ -424,327 +423,416 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
             ),
 
             SafeArea(
-              child: Center(
-                child: Container(
-                  width: min(size.width, 500),
-                  height: size.height * 0.94,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      // Top Utility Bar: Profile/Quests + Coins + Audio Quick Toggles
-                      Row(
-                        children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () {
-                              SoundService.instance.play("tap");
-                              showProfileAndQuestsDialog(
-                                context,
-                                onCoinsChanged: () => setState(() {}),
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1F2B34)
-                                    .withValues(alpha: 0.85),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: unclaimedQuests > 0
-                                      ? Colors.amberAccent
-                                      : Colors.white24,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 365;
+                  final logoHeight = min(140.0, max(72.0, constraints.maxHeight * 0.20));
+
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: min(constraints.maxWidth, 500),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: compact ? 16 : 24,
+                            vertical: 12,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              // Top Utility Bar: Profile/Quests + Coins + Matching Frosted Audio Pills
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Image.asset(
-                                    shop.getIconImagePath(
-                                      shop.getSelectedAnimals().first,
-                                    ),
-                                    width: 24,
-                                    height: 24,
-                                    errorBuilder: (_, __, ___) => const Icon(
-                                      Icons.person,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.monetization_on,
-                                    color: Colors.amberAccent,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    "${shop.getCoins()}",
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      const Icon(
-                                        Icons.emoji_events,
-                                        color: Colors.amberAccent,
-                                        size: 18,
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () {
+                                      SoundService.instance.play("tap");
+                                      showProfileAndQuestsDialog(
+                                        context,
+                                        onCoinsChanged: () => setState(() {}),
+                                      );
+                                    },
+                                    child: Container(
+                                      height: 38,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
                                       ),
-                                      if (unclaimedQuests > 0)
-                                        Positioned(
-                                          right: -4,
-                                          top: -4,
-                                          child: Container(
-                                            width: 10,
-                                            height: 10,
-                                            decoration: const BoxDecoration(
-                                              color: Colors.redAccent,
-                                              shape: BoxShape.circle,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF1F2B34)
+                                            .withValues(alpha: 0.88),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: unclaimedQuests > 0
+                                              ? Colors.amberAccent
+                                              : Colors.white24,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Image.asset(
+                                            shop.getIconImagePath(
+                                              shop.getSelectedAnimals().first,
+                                            ),
+                                            width: 24,
+                                            height: 24,
+                                            errorBuilder: (_, _, _) =>
+                                                const Icon(
+                                              Icons.person,
+                                              color: Colors.white,
+                                              size: 20,
                                             ),
                                           ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            tooltip: "Sound Effects",
-                            icon: Icon(
-                              shop.getSfxEnabled()
-                                  ? Icons.notifications_active
-                                  : Icons.notifications_off,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                            onPressed: () {
-                              final next = !shop.getSfxEnabled();
-                              shop.setSfxEnabled(next);
-                              if (next) SoundService.instance.play("tap");
-                              setState(() {});
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    next ? "SFX Enabled" : "SFX Muted",
-                                  ),
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                          ),
-                          IconButton(
-                            tooltip: "Background Music",
-                            icon: Icon(
-                              shop.getSoundEnabled()
-                                  ? Icons.music_note
-                                  : Icons.music_off,
-                              color: Colors.white,
-                              size: 26,
-                            ),
-                            onPressed: () {
-                              bool nextVal = !shop.getSoundEnabled();
-                              shop.setSoundEnabled(nextVal);
-                              updateMusicPlayback();
-                              setState(() {});
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    nextVal ? "Music Unmuted" : "Music Muted",
-                                  ),
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-
-                      // Game Logo
-                      Hero(
-                        tag: 'logo',
-                        child: Container(
-                          height: min(145.0, size.height * 0.21),
-                          decoration: const BoxDecoration(
-                            image: DecorationImage(
-                              image: AssetImage("assets/images/yut.png"),
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Sliding Menu Panels
-                      SizedBox(
-                        height: 310,
-                        child: Stack(
-                          children: [
-                            // Main Panel
-                            AnimatedPositioned(
-                              duration: const Duration(milliseconds: 360),
-                              curve: Curves.easeInOut,
-                              left: _isMenuShifted ? -500 : 0,
-                              right: _isMenuShifted ? 500 : 0,
-                              child: Column(
-                                children: [
-                                  _menuButton("START GAME", () {
-                                    setState(() => _isMenuShifted = true);
-                                    mm.refreshLobbyStatus();
-                                  }),
-                                  const SizedBox(height: 14),
-                                  _menuButton(
-                                    "AVATAR SHOP",
-                                    () => _showShopDialog(context),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  _menuButton(
-                                    "STATS & QUESTS",
-                                    () => showProfileAndQuestsDialog(
-                                      context,
-                                      onCoinsChanged: () => setState(() {}),
-                                    ),
-                                    badgeText: unclaimedQuests > 0
-                                        ? "$unclaimedQuests NEW"
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _menuButton(
-                                          "RULES",
-                                          () => _showHowToPlayDialog(context),
-                                          isSecondary: true,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: _menuButton(
-                                          "OPTIONS",
-                                          () => _showOptionsDialog(context),
-                                          isSecondary: true,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            // Play Mode Panel
-                            AnimatedPositioned(
-                              duration: const Duration(milliseconds: 360),
-                              curve: Curves.easeInOut,
-                              left: _isMenuShifted ? 0 : 500,
-                              right: _isMenuShifted ? 0 : -500,
-                              child: Column(
-                                children: [
-                                  _menuButton("1 PLAYER (VS AI)", () async {
-                                    final setup =
-                                        await showSinglePlayerSetupDialog(
-                                            context);
-                                    if (setup == null || !context.mounted) {
-                                      return;
-                                    }
-                                    controller.configureOfflineSinglePlayer(
-                                      difficulty: setup.difficulty,
-                                      targetPieces: setup.targetScore,
-                                    );
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const GameScreen(),
-                                      ),
-                                    );
-                                    if (mounted) setState(() {});
-                                  }),
-                                  const SizedBox(height: 14),
-                                  _menuButton("2 PLAYERS (LOCAL)", () async {
-                                    final setup =
-                                        await showLocalTwoPlayerSetupDialog(
-                                            context);
-                                    if (setup == null || !context.mounted) {
-                                      return;
-                                    }
-                                    controller.configureLocalTwoPlayer(
-                                      player1Name: setup.p1Name,
-                                      player2Name: setup.p2Name,
-                                      targetPieces: setup.targetScore,
-                                      enableUndo: setup.allowUndo,
-                                    );
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const GameScreen(),
-                                      ),
-                                    );
-                                    if (mounted) setState(() {});
-                                  }),
-                                  const SizedBox(height: 14),
-                                  _menuButton(
-                                    "ONLINE PLAY",
-                                    () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (_) => MultiplayerHubDialog(
-                                          controller: controller,
-                                          onOpenGameScreen: () async {
-                                            await Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    const GameScreen(),
+                                          const SizedBox(width: 6),
+                                          const Icon(
+                                            Icons.monetization_on,
+                                            color: Colors.amberAccent,
+                                            size: 16,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            "${shop.getCoins()}",
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              const Icon(
+                                                Icons.emoji_events,
+                                                color: Colors.amberAccent,
+                                                size: 18,
                                               ),
-                                            );
-                                            if (mounted) setState(() {});
-                                          },
-                                          onOutdatedClient: (minVer) {
-                                            _showOutdatedClientDialog(
-                                              context,
-                                              minVer,
-                                            );
-                                          },
+                                              if (unclaimedQuests > 0)
+                                                Positioned(
+                                                  right: -4,
+                                                  top: -4,
+                                                  child: Container(
+                                                    width: 9,
+                                                    height: 9,
+                                                    decoration:
+                                                        const BoxDecoration(
+                                                      color: Colors.redAccent,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  _titleIconPill(
+                                    icon: shop.getSfxEnabled()
+                                        ? Icons.notifications_active
+                                        : Icons.notifications_off,
+                                    active: shop.getSfxEnabled(),
+                                    tooltip: "Sound Effects",
+                                    onTap: () {
+                                      final next = !shop.getSfxEnabled();
+                                      shop.setSfxEnabled(next);
+                                      if (next) {
+                                        SoundService.instance.play("tap");
+                                      }
+                                      setState(() {});
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            next ? "SFX Enabled" : "SFX Muted",
+                                          ),
+                                          duration: const Duration(seconds: 1),
                                         ),
                                       );
                                     },
-                                    badgeText: mm.waitingCount > 0
-                                        ? "${mm.waitingCount} WAITING"
-                                        : (mm.onlineCount > 0
-                                            ? "${mm.onlineCount} ONLINE"
-                                            : "FRIENDS • ASYNC"),
-                                    badgeColor: mm.waitingCount > 0
-                                        ? Colors.greenAccent
-                                        : Colors.amberAccent,
                                   ),
-                                  const SizedBox(height: 14),
-                                  _menuButton(
-                                    "BACK",
-                                    () => setState(() => _isMenuShifted = false),
-                                    isSecondary: true,
+                                  const SizedBox(width: 8),
+                                  _titleIconPill(
+                                    icon: shop.getSoundEnabled()
+                                        ? Icons.music_note
+                                        : Icons.music_off,
+                                    active: shop.getSoundEnabled(),
+                                    tooltip: "Background Music",
+                                    onTap: () {
+                                      bool nextVal = !shop.getSoundEnabled();
+                                      shop.setSoundEnabled(nextVal);
+                                      updateMusicPlayback();
+                                      setState(() {});
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            nextVal
+                                                ? "Music Unmuted"
+                                                : "Music Muted",
+                                          ),
+                                          duration: const Duration(seconds: 1),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
+
+                              const SizedBox(height: 16),
+
+                              // Game Logo
+                              Hero(
+                                tag: 'logo',
+                                child: Container(
+                                  height: logoHeight,
+                                  decoration: const BoxDecoration(
+                                    image: DecorationImage(
+                                      image: AssetImage("assets/images/yut.png"),
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 16),
+
+                              // Sliding Menu Panels
+                              SizedBox(
+                                height: 268,
+                                child: Stack(
+                                  children: [
+                                    // Main Panel
+                                    AnimatedPositioned(
+                                      duration:
+                                          const Duration(milliseconds: 360),
+                                      curve: Curves.easeInOut,
+                                      left: _isMenuShifted ? -500 : 0,
+                                      right: _isMenuShifted ? 500 : 0,
+                                      child: Column(
+                                        children: [
+                                          _menuButton(
+                                            "START GAME",
+                                            () {
+                                              setState(
+                                                  () => _isMenuShifted = true);
+                                              mm.refreshLobbyStatus();
+                                            },
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _menuButton(
+                                            "AVATAR SHOP",
+                                            () => _showShopDialog(context),
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _menuButton(
+                                            "STATS & QUESTS",
+                                            () => showProfileAndQuestsDialog(
+                                              context,
+                                              onCoinsChanged: () =>
+                                                  setState(() {}),
+                                            ),
+                                            badgeText: unclaimedQuests > 0
+                                                ? "$unclaimedQuests NEW"
+                                                : null,
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _menuButton(
+                                                  "RULES",
+                                                  () => _showHowToPlayDialog(
+                                                      context),
+                                                  isSecondary: true,
+                                                  fontSize: compact ? 13.5 : 15,
+                                                  compact: compact,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _menuButton(
+                                                  "OPTIONS",
+                                                  () => _showOptionsDialog(
+                                                      context),
+                                                  isSecondary: true,
+                                                  fontSize: compact ? 13.5 : 15,
+                                                  compact: compact,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+
+                                    // Play Mode Panel
+                                    AnimatedPositioned(
+                                      duration:
+                                          const Duration(milliseconds: 360),
+                                      curve: Curves.easeInOut,
+                                      left: _isMenuShifted ? 0 : 500,
+                                      right: _isMenuShifted ? 0 : -500,
+                                      child: Column(
+                                        children: [
+                                          _menuButton(
+                                            "1 PLAYER (VS AI)",
+                                            () async {
+                                              final setup =
+                                                  await showSinglePlayerSetupDialog(
+                                                      context);
+                                              if (setup == null ||
+                                                  !context.mounted) {
+                                                return;
+                                              }
+                                              controller
+                                                  .configureOfflineSinglePlayer(
+                                                difficulty: setup.difficulty,
+                                                targetPieces: setup.targetScore,
+                                              );
+                                              await Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      const GameScreen(),
+                                                ),
+                                              );
+                                              if (mounted) setState(() {});
+                                            },
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _menuButton(
+                                            "2 PLAYERS (LOCAL)",
+                                            () async {
+                                              final setup =
+                                                  await showLocalTwoPlayerSetupDialog(
+                                                      context);
+                                              if (setup == null ||
+                                                  !context.mounted) {
+                                                return;
+                                              }
+                                              controller
+                                                  .configureLocalTwoPlayer(
+                                                player1Name: setup.p1Name,
+                                                player2Name: setup.p2Name,
+                                                targetPieces: setup.targetScore,
+                                                enableUndo: setup.allowUndo,
+                                              );
+                                              await Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      const GameScreen(),
+                                                ),
+                                              );
+                                              if (mounted) setState(() {});
+                                            },
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _menuButton(
+                                            "ONLINE PLAY",
+                                            () {
+                                              showDialog(
+                                                context: context,
+                                                builder: (_) =>
+                                                    MultiplayerHubDialog(
+                                                  controller: controller,
+                                                  onOpenGameScreen: () async {
+                                                    await Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                        builder: (_) =>
+                                                            const GameScreen(),
+                                                      ),
+                                                    );
+                                                    if (mounted) {
+                                                      setState(() {});
+                                                    }
+                                                  },
+                                                  onOutdatedClient: (minVer) {
+                                                    _showOutdatedClientDialog(
+                                                      context,
+                                                      minVer,
+                                                    );
+                                                  },
+                                                ),
+                                              );
+                                            },
+                                            badgeText: mm.waitingCount > 0
+                                                ? "${mm.waitingCount} WAITING"
+                                                : (mm.onlineCount > 0
+                                                    ? "${mm.onlineCount} ONLINE"
+                                                    : "FRIENDS"),
+                                            badgeColor: mm.waitingCount > 0
+                                                ? Colors.greenAccent
+                                                : Colors.amberAccent,
+                                            compact: compact,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _menuButton(
+                                            "BACK",
+                                            () => setState(
+                                                () => _isMenuShifted = false),
+                                            isSecondary: true,
+                                            compact: compact,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _titleIconPill({
+    required IconData icon,
+    required bool active,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1F2B34).withValues(alpha: 0.88),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: active ? Colors.white30 : Colors.white12,
+            ),
+          ),
+          child: Icon(
+            icon,
+            color: active ? Colors.white : Colors.white54,
+            size: 20,
+          ),
         ),
       ),
     );
@@ -754,13 +842,15 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
     String text,
     VoidCallback onPressed, {
     bool isSecondary = false,
-    double fontSize = 17,
+    double? fontSize,
     String? badgeText,
     Color badgeColor = Colors.amberAccent,
+    bool compact = false,
   }) {
+    final effectiveSize = fontSize ?? (compact ? 15.0 : 16.5);
     return Container(
       width: double.infinity,
-      height: 52,
+      height: 50,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
@@ -776,13 +866,14 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
           backgroundColor:
               isSecondary ? const Color(0xFF455A64) : const Color(0xFF56AFC1),
           foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
           ),
           textStyle: TextStyle(
-            fontSize: fontSize,
+            fontSize: effectiveSize,
             fontWeight: FontWeight.bold,
-            letterSpacing: 1.3,
+            letterSpacing: compact ? 0.6 : 1.0,
           ),
         ),
         onPressed: () {
@@ -790,36 +881,35 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
           SoundService.instance.play("tap");
           onPressed();
         },
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                text,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (badgeText != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: badgeColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  badgeText,
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.4,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(text, maxLines: 1),
+              if (badgeText != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: badgeColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.3,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -840,34 +930,46 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
 
             return AlertDialog(
               backgroundColor: const Color(0xFF2C3E50),
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              contentPadding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
               title: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    "Avatar Shop",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                  const Expanded(
+                    child: Text(
+                      "Avatar Shop",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF1C40F),
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.monetization_on,
-                            color: Colors.black, size: 20),
+                            color: Colors.black, size: 18),
                         const SizedBox(width: 4),
                         Text(
                           "$coins",
                           style: const TextStyle(
                             color: Colors.black,
                             fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                            fontSize: 15,
                           ),
                         ),
                       ],
@@ -876,8 +978,8 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                 ],
               ),
               content: SizedBox(
-                width: min(MediaQuery.of(context).size.width * 0.92, 460),
-                height: 420,
+                width: min(MediaQuery.of(context).size.width - 40, 440),
+                height: min(420.0, MediaQuery.of(context).size.height * 0.60),
                 child: ListView(
                   children: shop.costs.keys.map((animal) {
                     bool isOwn = shop.isUnlocked(animal);
@@ -887,19 +989,20 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
 
                     return Card(
                       color: const Color(0xFF34495E),
-                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      margin: const EdgeInsets.symmetric(vertical: 5),
                       child: Padding(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
                         child: Row(
                           children: [
                             Image.asset(
                               shop.getIconImagePath(animal),
-                              width: 48,
-                              height: 48,
-                              errorBuilder: (_, __, ___) => const Icon(
+                              width: 42,
+                              height: 42,
+                              errorBuilder: (_, _, _) => const Icon(
                                 Icons.pets,
                                 color: Colors.white,
-                                size: 36,
+                                size: 32,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -916,17 +1019,17 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 16,
+                                        fontSize: 15,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 2),
                                   if (!isOwn)
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         const Icon(Icons.monetization_on,
-                                            color: Colors.amber, size: 14),
+                                            color: Colors.amber, size: 13),
                                         const SizedBox(width: 3),
                                         Text(
                                           "$cost coins",
@@ -943,7 +1046,7 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                       "Unlocked",
                                       style: TextStyle(
                                         color: Colors.greenAccent,
-                                        fontSize: 12,
+                                        fontSize: 11.5,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -956,8 +1059,8 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFF27AE60),
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 8),
-                                  minimumSize: const Size(60, 36),
+                                      horizontal: 12, vertical: 8),
+                                  minimumSize: const Size(56, 34),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
@@ -976,7 +1079,7 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                   "BUY",
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               )
@@ -995,29 +1098,28 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                      SizedBox(
-                                        width: 32,
-                                        height: 32,
-                                        child: Checkbox(
-                                          value: isP1Selected,
-                                          activeColor: Colors.cyan,
-                                          onChanged: (val) async {
-                                            if (val == true) {
-                                              if (selected[1] == animal) {
-                                                shop.switchAvatars();
-                                              } else {
-                                                shop.changeAvatar(0, animal);
-                                              }
-                                              await shop.saveAvatars();
-                                              setDialogState(() {});
-                                              setState(() {});
+                                      Checkbox(
+                                        value: isP1Selected,
+                                        activeColor: Colors.cyan,
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        onChanged: (val) async {
+                                          if (val == true) {
+                                            if (selected[1] == animal) {
+                                              shop.switchAvatars();
+                                            } else {
+                                              shop.changeAvatar(0, animal);
                                             }
-                                          },
-                                        ),
+                                            await shop.saveAvatars();
+                                            setDialogState(() {});
+                                            setState(() {});
+                                          }
+                                        },
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 4),
                                   Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -1029,24 +1131,23 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                      SizedBox(
-                                        width: 32,
-                                        height: 32,
-                                        child: Checkbox(
-                                          value: isP2Selected,
-                                          activeColor: Colors.orange,
-                                          onChanged: (val) async {
-                                            if (val == true) {
-                                              if (selected[0] == animal) {
-                                                shop.switchAvatars();
-                                              } else {
-                                                shop.changeAvatar(1, animal);
-                                              }
-                                              await shop.saveAvatars();
-                                              setDialogState(() {});
+                                      Checkbox(
+                                        value: isP2Selected,
+                                        activeColor: Colors.orange,
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        onChanged: (val) async {
+                                          if (val == true) {
+                                            if (selected[0] == animal) {
+                                              shop.switchAvatars();
+                                            } else {
+                                              shop.changeAvatar(1, animal);
                                             }
-                                          },
-                                        ),
+                                            await shop.saveAvatars();
+                                            setDialogState(() {});
+                                          }
+                                        },
                                       ),
                                     ],
                                   ),
@@ -1087,67 +1188,92 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
           builder: (context, setStateDialog) {
             return AlertDialog(
               backgroundColor: const Color(0xFF2C3E50),
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
               title: const Text(
                 "Options",
                 style:
                     TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      activeColor: Colors.cyan,
-                      title: const Text("Background Music",
-                          style: TextStyle(color: Colors.white)),
-                      value: shop.getSoundEnabled(),
-                      onChanged: (val) {
-                        setStateDialog(() => shop.setSoundEnabled(val));
-                        updateMusicPlayback();
-                        setState(() {});
-                      },
-                    ),
-                    SwitchListTile(
-                      activeColor: Colors.cyan,
-                      title: const Text("Sound Effects (SFX)",
-                          style: TextStyle(color: Colors.white)),
-                      value: shop.getSfxEnabled(),
-                      onChanged: (val) {
-                        setStateDialog(() => shop.setSfxEnabled(val));
-                        if (val) SoundService.instance.play("tap");
-                        setState(() {});
-                      },
-                    ),
-                    SwitchListTile(
-                      activeColor: Colors.amberAccent,
-                      title: const Text("Fast Animations (2x)",
-                          style: TextStyle(color: Colors.white)),
-                      subtitle: const Text("Snappier rolls & AI moves",
-                          style: TextStyle(color: Colors.white60, fontSize: 11)),
-                      value: controller.isFastMode,
-                      onChanged: (val) {
-                        setStateDialog(() => controller.setFastMode(val));
-                      },
-                    ),
-                    const Divider(color: Colors.grey),
-                    ListTile(
-                      leading: const Icon(Icons.cloud_sync, color: Colors.cyan),
-                      title: Text(
-                        shop.getLinkedEmail() != null
-                            ? "Linked: ${shop.getLinkedEmail()}"
-                            : "Link Google Account",
-                        style: const TextStyle(color: Colors.white),
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: min(MediaQuery.of(context).size.width - 48, 380),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.cyan,
+                        title: const Text("Background Music",
+                            style: TextStyle(color: Colors.white)),
+                        value: shop.getSoundEnabled(),
+                        onChanged: (val) {
+                          setStateDialog(() => shop.setSoundEnabled(val));
+                          updateMusicPlayback();
+                          setState(() {});
+                        },
                       ),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _showLinkAccountDialog(context);
-                      },
-                    ),
-                    const Divider(color: Colors.grey),
-                    ListTile(
-                      leading: const Icon(Icons.share, color: Colors.cyan),
-                      title: const Text("Share App",
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.cyan,
+                        title: const Text("Sound Effects (SFX)",
+                            style: TextStyle(color: Colors.white)),
+                        value: shop.getSfxEnabled(),
+                        onChanged: (val) {
+                          setStateDialog(() => shop.setSfxEnabled(val));
+                          if (val) SoundService.instance.play("tap");
+                          setState(() {});
+                        },
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.amberAccent,
+                        title: const Text("Fast Animations (2x)",
+                            style: TextStyle(color: Colors.white)),
+                        subtitle: const Text("Snappier rolls & AI moves",
+                            style:
+                                TextStyle(color: Colors.white60, fontSize: 11)),
+                        value: controller.isFastMode,
+                        onChanged: (val) {
+                          setStateDialog(() => controller.setFastMode(val));
+                        },
+                      ),
+                      const Divider(color: Colors.grey),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading:
+                            const Icon(Icons.cloud_sync, color: Colors.cyan),
+                        title: Text(
+                          shop.getLinkedEmail() != null
+                              ? "Google Account Linked"
+                              : "Link Google Account",
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        subtitle: shop.getLinkedEmail() != null
+                            ? Text(
+                                shop.getLinkedEmail()!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.cyanAccent, fontSize: 12),
+                              )
+                            : null,
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showLinkAccountDialog(context);
+                        },
+                      ),
+                      const Divider(color: Colors.grey),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.share, color: Colors.cyan),
+                        title: const Text("Share App",
                           style: TextStyle(color: Colors.white)),
                       onTap: () async {
                         Navigator.pop(context);
@@ -1164,58 +1290,60 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                         }
                       },
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.info, color: Colors.cyan),
-                      title: const Text("Credits",
-                          style: TextStyle(color: Colors.white)),
-                      onTap: () {
-                        Navigator.pop(context);
-                        showDialog(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            backgroundColor: const Color(0xFF2C3E50),
-                            title: const Text(
-                              "Credits",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  "Developer: Jeff Chan\nVersion: ${GameController.appVersion}\n",
-                                  style:
-                                      TextStyle(color: Colors.white, height: 1.4),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.info, color: Colors.cyan),
+                        title: const Text("Credits",
+                            style: TextStyle(color: Colors.white)),
+                        onTap: () {
+                          Navigator.pop(context);
+                          showDialog(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              backgroundColor: const Color(0xFF2C3E50),
+                              title: const Text(
+                                "Credits",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
                                 ),
-                                InkWell(
-                                  onTap: () {
-                                    openExternalUrl('https://superjeffc.com/');
-                                  },
-                                  child: const Text(
-                                    "Website: https://superjeffc.com/",
+                              ),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    "Developer: Jeff Chan\nVersion: ${GameController.appVersion}\n",
                                     style: TextStyle(
-                                      color: Colors.cyan,
-                                      decoration: TextDecoration.underline,
+                                        color: Colors.white, height: 1.4),
+                                  ),
+                                  InkWell(
+                                    onTap: () {
+                                      openExternalUrl('https://superjeffc.com/');
+                                    },
+                                    child: const Text(
+                                      "Website: https://superjeffc.com/",
+                                      style: TextStyle(
+                                        color: Colors.cyan,
+                                        decoration: TextDecoration.underline,
+                                      ),
                                     ),
                                   ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text("OK",
+                                      style: TextStyle(color: Colors.white)),
                                 ),
                               ],
                             ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: const Text("OK",
-                                    style: TextStyle(color: Colors.white)),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -1514,13 +1642,15 @@ void _showHowToPlayDialog(BuildContext context) {
     builder: (context) {
       return AlertDialog(
         backgroundColor: const Color(0xFF2C3E50),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text(
           "How To Play",
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: SizedBox(
-          width: min(MediaQuery.of(context).size.width * 0.9, 460),
-          height: MediaQuery.of(context).size.height * 0.68,
+          width: min(MediaQuery.of(context).size.width - 40, 440),
+          height: min(480.0, MediaQuery.of(context).size.height * 0.65),
           child: Scrollbar(
             child: ListView(
               padding: const EdgeInsets.only(right: 8),
@@ -1677,16 +1807,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     }
   }
 
-  Map<int, Offset> _calculateTileOffsets(double width, double height) {
-    double boardSize = height * 0.56;
-    if (boardSize > width - 16) boardSize = width - 16;
-    if (boardSize > height - 255) boardSize = height - 255;
-    if (boardSize < 210) boardSize = 210;
-
+  Map<int, Offset> _calculateTileOffsets(
+    double width,
+    double boardSize,
+    double centerY,
+  ) {
     double padding = boardSize / 50.0;
     double space = boardSize / 25.0;
     double tileSize = (boardSize - padding * 2 - space * 5) / 6;
-    double centerY = height * 0.43;
 
     Map<int, Offset> offsets = {};
 
@@ -1779,15 +1907,33 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 double width = constraints.maxWidth;
                 double height = constraints.maxHeight;
 
-                double boardSize = height * 0.56;
-                if (boardSize > width - 16) boardSize = width - 16;
-                if (boardSize > height - 255) boardSize = height - 255;
-                if (boardSize < 210) boardSize = 210;
+                // Explicit non-overlapping vertical bands for mobile + desktop!
+                final double topBarHeight =
+                    width < 480 ? 54.0 : min(66.0, max(54.0, height * 0.085));
+                final bool hasTurnTimer = controller.isMultiplayer &&
+                    controller.turnDeadline != null &&
+                    !controller.waitingForOpponent &&
+                    !controller.isGameOver;
+                final double timerTop = topBarHeight + 3.0;
+                final double timerHeight = hasTurnTimer ? 18.0 : 0.0;
+                final double utilityTop = timerTop + timerHeight + 4.0;
+                const double utilityHeight = 34.0;
+                final double topReserve = utilityTop + utilityHeight + 14.0;
+
+                // Bottom HUD bands: Roll slots (44) + Action button (50) + Status pill (58) + spacing
+                final double bottomReserve = height < 620 ? 152.0 : 164.0;
+                final double availableBoardHeight =
+                    max(180.0, height - topReserve - bottomReserve);
+                double boardSize = min(width - 20.0, availableBoardHeight);
+                if (boardSize < 180.0) boardSize = 180.0;
+
+                final double centerY = topReserve + availableBoardHeight / 2.0;
                 double padding = boardSize / 50.0;
                 double tileSize =
                     (boardSize - padding * 2 - (boardSize / 25.0) * 5) / 6;
 
-                final offsets = _calculateTileOffsets(width, height);
+                final offsets =
+                    _calculateTileOffsets(width, boardSize, centerY);
                 final selectedAvatars = shop.getSelectedAnimals();
 
                 bool isRollButtonVisible =
@@ -1798,16 +1944,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         !controller.isMoveInProgress &&
                         !controller.isGameOver;
 
-                double avatarWidth = width < 450 ? 24 : 36;
-                double textFontSize = width < 450 ? 11 : 14;
-                double starSize = width < 450 ? 12 : 16;
-                double pieceSize = width < 450 ? 12 : 17;
-                double spacing = width < 450 ? 3 : 7;
-
-                final double topBarHeight = min(68.0, max(52.0, height * 0.088));
                 final int secsLeft = _secondsRemaining(controller.turnDeadline);
 
-                return Stack(
+                return SizedBox(
+                  width: width,
+                  height: height,
+                  child: Stack(
                   children: [
                     // Background Board
                     Positioned.fill(
@@ -1940,38 +2082,54 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       );
                     }),
 
-                    // 5. Finish Overlay Trigger
+                    // 5. Finish Overlay Trigger (clamped strictly above bottom HUD!)
                     if (controller.highlightedTiles.contains(32) &&
                         offsets.containsKey(0))
-                      Positioned(
-                        left: offsets[0]!.dx - tileSize * 0.8,
-                        top: offsets[0]!.dy + tileSize + 6,
-                        width: tileSize * 2,
-                        height: tileSize,
-                        child: InkWell(
-                          onTap: () {
-                            if (!controller.isLocalHumanTurn) return;
-                            controller.makeMove(32);
-                          },
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: [
-                              Image.asset(
-                                _isBlinking
-                                    ? "assets/images/finish2.png"
-                                    : "assets/images/finish1.png",
-                                fit: BoxFit.contain,
+                      Builder(
+                        builder: (_) {
+                          final double finishW = min(tileSize * 2.0, 108.0);
+                          final double finishH = min(tileSize * 0.85, 42.0);
+                          final double idealTop =
+                              offsets[0]!.dy + tileSize + 4.0;
+                          final double maxTop =
+                              height - bottomReserve - finishH - 2.0;
+                          final double clampedTop = min(idealTop, maxTop);
+                          final double clampedLeft = min(
+                            max(8.0, offsets[0]!.dx + tileSize - finishW),
+                            width - finishW - 8.0,
+                          );
+                          return Positioned(
+                            left: clampedLeft,
+                            top: clampedTop,
+                            width: finishW,
+                            height: finishH,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () {
+                                if (!controller.isLocalHumanTurn) return;
+                                controller.makeMove(32);
+                              },
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.center,
+                                children: [
+                                  Image.asset(
+                                    _isBlinking
+                                        ? "assets/images/finish2.png"
+                                        : "assets/images/finish1.png",
+                                    fit: BoxFit.contain,
+                                  ),
+                                  if (controller.movePreviews[32] != null)
+                                    Positioned(
+                                      top: -9,
+                                      child: _buildTileBadge(
+                                          controller.movePreviews[32]!),
+                                    ),
+                                ],
                               ),
-                              if (controller.movePreviews[32] != null)
-                                Positioned(
-                                  top: -8,
-                                  child: _buildTileBadge(
-                                      controller.movePreviews[32]!),
-                                ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
                       ),
 
                     // 6. Active Pieces on the Board
@@ -2072,7 +2230,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       }).toList();
                     }(),
 
-                    // 7. Top Player Stat Bars
+                    // 7. Top Player Stat Bars (Vertically centered & clean 2-row mobile layout!)
                     Positioned(
                       left: 0,
                       top: 0,
@@ -2083,53 +2241,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         children: [
                           // P1 Bar (Left)
                           Opacity(
-                            opacity: controller.turn == 0 ? 1.0 : 0.48,
-                            child: Container(
-                              width: width / 2.04,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                              decoration: const BoxDecoration(
-                                image: DecorationImage(
-                                  image: AssetImage("assets/images/bar1.png"),
-                                  fit: BoxFit.fill,
-                                ),
-                              ),
-                              child: Row(
+                            opacity: controller.turn == 0 ? 1.0 : 0.52,
+                            child: SizedBox(
+                              width: width / 2.03,
+                              height: topBarHeight,
+                              child: Stack(
                                 children: [
-                                  Image.asset(
-                                    shop.getIconImagePath(selectedAvatars[0]),
-                                    width: avatarWidth,
+                                  Positioned.fill(
+                                    child: Image.asset(
+                                      "assets/images/bar1.png",
+                                      fit: BoxFit.fill,
+                                    ),
                                   ),
-                                  SizedBox(width: spacing),
-                                  Flexible(
-                                    child: Text(
-                                      controller.p1Name,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: textFontSize,
+                                  Positioned.fill(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        left: width < 480 ? 8 : 12,
+                                        right: width < 480 ? 16 : 20,
                                       ),
-                                    ),
-                                  ),
-                                  SizedBox(width: spacing),
-                                  ...List.generate(
-                                    controller.players[0].score,
-                                    (_) => Icon(Icons.star,
-                                        color: Colors.amber, size: starSize),
-                                  ),
-                                  ...List.generate(
-                                    max(
-                                      0,
-                                      controller.targetScore -
-                                          controller.players[0].numPieces,
-                                    ),
-                                    (_) => Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 1),
-                                      child: Image.asset(
-                                        shop.getImagePath(selectedAvatars[0], 1),
-                                        width: pieceSize,
-                                        height: pieceSize,
+                                      child: _buildPlayerBarInner(
+                                        isLeft: true,
+                                        compact: width < 520,
+                                        avatarAsset: shop.getIconImagePath(
+                                            selectedAvatars[0]),
+                                        pieceAsset: shop.getImagePath(
+                                            selectedAvatars[0], 1),
+                                        name: controller.p1Name,
+                                        score: controller.players[0].score,
+                                        remaining: max(
+                                          0,
+                                          controller.targetScore -
+                                              controller.players[0].numPieces,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -2137,11 +2280,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                          // P2 Bar (Right)
+                          // P2 Bar (Right) — now identically vertically centered via Positioned.fill!
                           Opacity(
-                            opacity: controller.turn == 1 ? 1.0 : 0.48,
+                            opacity: controller.turn == 1 ? 1.0 : 0.52,
                             child: SizedBox(
-                              width: width / 2.04,
+                              width: width / 2.03,
+                              height: topBarHeight,
                               child: Stack(
                                 children: [
                                   Positioned.fill(
@@ -2153,53 +2297,27 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                       ),
                                     ),
                                   ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        ...List.generate(
-                                          max(
-                                            0,
-                                            controller.targetScore -
-                                                controller.players[1].numPieces,
-                                          ),
-                                          (_) => Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 1),
-                                            child: Image.asset(
-                                              shop.getImagePath(
-                                                  selectedAvatars[1], 1),
-                                              width: pieceSize,
-                                              height: pieceSize,
-                                            ),
-                                          ),
+                                  Positioned.fill(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        left: width < 480 ? 16 : 20,
+                                        right: width < 480 ? 8 : 12,
+                                      ),
+                                      child: _buildPlayerBarInner(
+                                        isLeft: false,
+                                        compact: width < 520,
+                                        avatarAsset: shop.getIconImagePath(
+                                            selectedAvatars[1]),
+                                        pieceAsset: shop.getImagePath(
+                                            selectedAvatars[1], 1),
+                                        name: controller.p2Name,
+                                        score: controller.players[1].score,
+                                        remaining: max(
+                                          0,
+                                          controller.targetScore -
+                                              controller.players[1].numPieces,
                                         ),
-                                        ...List.generate(
-                                          controller.players[1].score,
-                                          (_) => Icon(Icons.star,
-                                              color: Colors.amber,
-                                              size: starSize),
-                                        ),
-                                        SizedBox(width: spacing),
-                                        Flexible(
-                                          child: Text(
-                                            controller.p2Name,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: textFontSize,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(width: spacing),
-                                        Image.asset(
-                                          shop.getIconImagePath(
-                                              selectedAvatars[1]),
-                                          width: avatarWidth,
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -2210,27 +2328,27 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       ),
                     ),
 
-                    // 7b. Online Turn Countdown Bar (under top stat bars)
-                    if (controller.isMultiplayer &&
-                        controller.turnDeadline != null &&
-                        !controller.waitingForOpponent &&
-                        !controller.isGameOver)
+                    // 7b. Online Turn Countdown Bar (dedicated band above utility bar — ZERO overlap!)
+                    if (hasTurnTimer)
                       Positioned(
-                        left: controller.turn == 0 ? 6 : width / 2 + 4,
-                        top: topBarHeight + 2,
-                        width: width / 2 - 10,
+                        left: controller.turn == 0 ? 8 : width / 2 + 4,
+                        top: timerTop,
+                        width: width / 2 - 12,
+                        height: timerHeight,
                         child: _buildTurnTimerBar(
                           secsLeft,
                           controller.turnDurationSec,
                         ),
                       ),
 
-                    // 7c. Universal Mobile + Desktop In-Game Utility Bar!
+                    // 7c. Universal Mobile + Desktop In-Game Utility Bar (dedicated band!)
                     Positioned(
                       left: 10,
                       right: 10,
-                      top: topBarHeight + 12,
+                      top: utilityTop,
+                      height: utilityHeight,
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           _miniActionButton(
                             icon: Icons.arrow_back,
@@ -2290,17 +2408,17 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       ),
                     ),
 
-                    // 7d. Floating Emote Bubbles
+                    // 7d. Floating Emote Bubbles (safely positioned below utility bar)
                     if (controller.p1Emote != null)
                       Positioned(
                         left: 14,
-                        top: topBarHeight + 52,
+                        top: utilityTop + utilityHeight + 6,
                         child: EmoteBubble(emoteId: controller.p1Emote!),
                       ),
                     if (controller.p2Emote != null)
                       Positioned(
                         right: 14,
-                        top: topBarHeight + 52,
+                        top: utilityTop + utilityHeight + 6,
                         child: EmoteBubble(
                           emoteId: controller.p2Emote!,
                           alignRight: true,
@@ -2310,9 +2428,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     // 7e. Opponent Reconnecting / Self Reconnecting Grace Banner
                     if (controller.opponentReconnecting || _isReconnectingSelf)
                       Positioned(
-                        top: topBarHeight + 54,
-                        left: 16,
-                        right: 16,
+                        top: utilityTop + utilityHeight + 6,
+                        left: 14,
+                        right: 14,
                         child: Center(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -2355,7 +2473,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                    // 8. Clearer "+ New Piece" Trigger Button
+                    // 8. Clearer "+ New Piece" Trigger Button (auto-width — zero overflow!)
                     if (controller.players[controller.turn].numPieces <
                             controller.targetScore &&
                         controller.board.getPosRollCount() > 0 &&
@@ -2364,60 +2482,67 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         !controller.isMoveInProgress &&
                         !isRollButtonVisible)
                       Positioned(
-                        left: width / 2 - 58,
+                        left: 12,
+                        right: 12,
                         bottom: 52,
-                        width: 116,
-                        height: 48,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () {
-                            if (!controller.isLocalHumanTurn) return;
-                            if (controller.selectedPieceIndex == -1) {
-                              controller.cancelSelection();
-                            } else {
-                              controller.selectPiece(-1);
-                            }
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: controller.selectedPieceIndex == -1
-                                  ? const Color(0xFF56AFC1)
-                                  : const Color(0xFF243442)
-                                      .withValues(alpha: 0.92),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: controller.selectedPieceIndex == -1
-                                    ? Colors.yellowAccent
-                                    : Colors.cyanAccent,
-                                width: 2,
+                        height: 46,
+                        child: Center(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () {
+                              if (!controller.isLocalHumanTurn) return;
+                              if (controller.selectedPieceIndex == -1) {
+                                controller.cancelSelection();
+                              } else {
+                                controller.selectPiece(-1);
+                              }
+                            },
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.3),
-                                  blurRadius: 6,
+                              decoration: BoxDecoration(
+                                color: controller.selectedPieceIndex == -1
+                                    ? const Color(0xFF56AFC1)
+                                    : const Color(0xFF243442)
+                                        .withValues(alpha: 0.94),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: controller.selectedPieceIndex == -1
+                                      ? Colors.yellowAccent
+                                      : Colors.cyanAccent,
+                                  width: 2,
                                 ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AnimatedPiece(
-                                  animal: selectedAvatars[controller.turn],
-                                  stackValue: 1,
-                                  isSelectable: true,
-                                  size: 32,
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  "+ New",
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.3),
+                                    blurRadius: 6,
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  AnimatedPiece(
+                                    animal: selectedAvatars[controller.turn],
+                                    stackValue: 1,
+                                    isSelectable: true,
+                                    size: 30,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Text(
+                                    "+ New",
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -2480,19 +2605,19 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
                     // 10. High-Contrast Frosted Status & Tips Pill
                     Positioned(
-                      left: 18,
-                      right: 18,
-                      bottom: 108,
+                      left: 14,
+                      right: 14,
+                      bottom: height < 620 ? 100 : 106,
                       child: Center(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 7,
+                            horizontal: 14,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1A252F)
-                                .withValues(alpha: 0.82),
-                            borderRadius: BorderRadius.circular(16),
+                                .withValues(alpha: 0.86),
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.14),
                             ),
@@ -2502,19 +2627,23 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                             children: [
                               Text(
                                 controller.statusText,
-                                style: const TextStyle(
-                                  fontSize: 17,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: width < 380 ? 14.5 : 16.5,
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
                                 ),
                                 textAlign: TextAlign.center,
                               ),
                               if (controller.tipsText.isNotEmpty) ...[
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 1),
                                 Text(
                                   controller.tipsText,
-                                  style: const TextStyle(
-                                    fontSize: 13,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: width < 380 ? 11.5 : 12.5,
                                     color: Colors.cyanAccent,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -2565,61 +2694,81 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                    // 11b. Async Match Waiting Action Bar (when waiting on opponent's turn)
+                    // 11b. Async Match Waiting Action Bar (compact single-row, never overlaps status pill)
                     if (controller.isAsyncMatch &&
                         !controller.isGameOver &&
                         controller.turn != controller.myPlayerIndex)
                       Positioned(
                         left: 16,
                         right: 16,
-                        bottom: 52,
+                        bottom: 54,
+                        height: 42,
                         child: Center(
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF56AFC1),
-                                  foregroundColor: Colors.white,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF56AFC1),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 8),
+                                    ),
+                                    icon: const Icon(Icons.copy, size: 15),
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text("Share Link"),
+                                    ),
+                                    onPressed: () async {
+                                      final link =
+                                          "${getShareBaseUrl()}/?async=${controller.asyncCode}";
+                                      await Clipboard.setData(
+                                          ClipboardData(text: link));
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                "Copied link for ${controller.asyncCode}!"),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
                                 ),
-                                icon: const Icon(Icons.copy, size: 16),
-                                label: const Text("Copy Invite Link"),
-                                onPressed: () async {
-                                  final link =
-                                      "${getShareBaseUrl()}/?async=${controller.asyncCode}";
-                                  await Clipboard.setData(
-                                      ClipboardData(text: link));
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                            "Copied link for ${controller.asyncCode}!"),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Colors.white38),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      backgroundColor: const Color(0xFF1A252F)
+                                          .withValues(alpha: 0.75),
+                                      side: const BorderSide(
+                                          color: Colors.white38),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 8),
+                                    ),
+                                    icon: _isRefreshingAsync
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.refresh, size: 15),
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text("Check Turn"),
+                                    ),
+                                    onPressed: _isRefreshingAsync
+                                        ? null
+                                        : () => _refreshAsyncState(controller),
+                                  ),
                                 ),
-                                icon: _isRefreshingAsync
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.refresh, size: 16),
-                                label: const Text("Check Turn"),
-                                onPressed: _isRefreshingAsync
-                                    ? null
-                                    : () => _refreshAsyncState(controller),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -2642,142 +2791,171 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         child: Container(
                           color: Colors.black.withValues(alpha: 0.72),
                           child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 380),
-                              child: Card(
-                                color: const Color(0xFF243442),
-                                margin: const EdgeInsets.all(20),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(22),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.link,
-                                          color: Colors.cyanAccent, size: 40),
-                                      const SizedBox(height: 10),
-                                      const Text(
-                                        "Waiting for Friend...",
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      const Text(
-                                        "Share this room code or invite link so your friend can join directly:",
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 13,
-                                        ),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 22,
-                                          vertical: 12,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF152028),
-                                          borderRadius:
-                                              BorderRadius.circular(14),
-                                          border: Border.all(
-                                            color: Colors.cyanAccent
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                        child: SelectableText(
-                                          controller.multiplayerRoomId ?? "",
-                                          style: const TextStyle(
-                                            color: Colors.amberAccent,
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 5,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor:
-                                                    Colors.cyanAccent,
-                                                side: const BorderSide(
-                                                    color: Colors.cyanAccent),
-                                              ),
-                                              icon: const Icon(Icons.copy,
-                                                  size: 16),
-                                              label: const Text("Copy Code"),
-                                              onPressed: () async {
-                                                await Clipboard.setData(
-                                                  ClipboardData(
-                                                    text: controller
-                                                            .multiplayerRoomId ??
-                                                        "",
-                                                  ),
-                                                );
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                          "Room code copied!"),
-                                                    ),
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: ElevatedButton.icon(
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor:
-                                                    const Color(0xFF27AE60),
-                                                foregroundColor: Colors.white,
-                                              ),
-                                              icon: const Icon(Icons.share,
-                                                  size: 16),
-                                              label: const Text("Copy Link"),
-                                              onPressed: () async {
-                                                final url =
-                                                    "${getShareBaseUrl()}/?room=${controller.multiplayerRoomId}";
-                                                await Clipboard.setData(
-                                                  ClipboardData(text: url),
-                                                );
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context)
-                                                      .showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                          "Invite link copied! ($url)"),
-                                                    ),
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      TextButton(
-                                        onPressed: () {
-                                          _intentionalExit = true;
-                                          Navigator.pop(context);
-                                        },
-                                        child: const Text(
-                                          "Cancel Room",
+                            child: SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 380),
+                                child: Card(
+                                  color: const Color(0xFF243442),
+                                  margin: const EdgeInsets.all(16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.link,
+                                            color: Colors.cyanAccent, size: 38),
+                                        const SizedBox(height: 8),
+                                        const Text(
+                                          "Waiting for Friend...",
                                           style: TextStyle(
-                                              color: Colors.redAccent),
+                                            color: Colors.white,
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                          textAlign: TextAlign.center,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 6),
+                                        const Text(
+                                          "Share this room code or invite link so your friend can join directly:",
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12.5,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF152028),
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            border: Border.all(
+                                              color: Colors.cyanAccent
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: SelectableText(
+                                                controller.multiplayerRoomId ??
+                                                    "",
+                                                style: const TextStyle(
+                                                  color: Colors.amberAccent,
+                                                  fontSize: 26,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing: 4,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                style: OutlinedButton.styleFrom(
+                                                  foregroundColor:
+                                                      Colors.cyanAccent,
+                                                  side: const BorderSide(
+                                                      color: Colors.cyanAccent),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 10,
+                                                  ),
+                                                ),
+                                                icon: const Icon(Icons.copy,
+                                                    size: 15),
+                                                label: const FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text("Copy Code"),
+                                                ),
+                                                onPressed: () async {
+                                                  await Clipboard.setData(
+                                                    ClipboardData(
+                                                      text: controller
+                                                              .multiplayerRoomId ??
+                                                          "",
+                                                    ),
+                                                  );
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                            context)
+                                                        .showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                            "Room code copied!"),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: ElevatedButton.icon(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor:
+                                                      const Color(0xFF27AE60),
+                                                  foregroundColor: Colors.white,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 10,
+                                                  ),
+                                                ),
+                                                icon: const Icon(Icons.share,
+                                                    size: 15),
+                                                label: const FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text("Copy Link"),
+                                                ),
+                                                onPressed: () async {
+                                                  final url =
+                                                      "${getShareBaseUrl()}/?room=${controller.multiplayerRoomId}";
+                                                  await Clipboard.setData(
+                                                    ClipboardData(text: url),
+                                                  );
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                            context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                            "Invite link copied! ($url)"),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        TextButton(
+                                          onPressed: () {
+                                            _intentionalExit = true;
+                                            Navigator.pop(context);
+                                          },
+                                          child: const Text(
+                                            "Cancel Room",
+                                            style: TextStyle(
+                                                color: Colors.redAccent),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2786,207 +2964,237 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                    // 13. Game Over Panel (With Online Rematch!)
+                    // 13. Game Over Panel (With Online Rematch — responsive Wrap buttons!)
                     if (controller.isGameOver)
                       Positioned.fill(
                         child: Container(
                           color: Colors.black87,
                           child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 400),
-                              child: Card(
-                                color: const Color(0xFF2C3E50),
-                                margin: const EdgeInsets.all(24),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 28,
-                                    vertical: 24,
+                            child: SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 400),
+                                child: Card(
+                                  color: const Color(0xFF2C3E50),
+                                  margin: const EdgeInsets.all(16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        "GAME OVER",
-                                        style: TextStyle(
-                                          fontSize: 26,
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 14),
-                                      Text(
-                                        _gameOverHeadline(controller),
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          color: Colors.amber,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 14),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.amber
-                                              .withValues(alpha: 0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          border: Border.all(
-                                            color: Colors.amber
-                                                .withValues(alpha: 0.4),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 22,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Text(
+                                          "GAME OVER",
+                                          style: TextStyle(
+                                            fontSize: 24,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Image.asset(
-                                              "assets/images/medal.png",
-                                              width: 22,
-                                              height: 22,
-                                              errorBuilder: (_, __, ___) =>
-                                                  const Icon(
-                                                Icons.monetization_on,
-                                                color: Colors.amber,
-                                                size: 22,
-                                              ),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          _gameOverHeadline(controller),
+                                          style: const TextStyle(
+                                            fontSize: 17,
+                                            color: Colors.amber,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 7,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.amber
+                                                .withValues(alpha: 0.15),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: Colors.amber
+                                                  .withValues(alpha: 0.4),
                                             ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              "+${controller.lastAwardedCoins > 0 ? controller.lastAwardedCoins : 1} Coins Earned!",
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                color: Colors.amberAccent,
-                                                fontWeight: FontWeight.bold,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Image.asset(
+                                                "assets/images/medal.png",
+                                                width: 20,
+                                                height: 20,
+                                                errorBuilder: (_, _, _) =>
+                                                    const Icon(
+                                                  Icons.monetization_on,
+                                                  color: Colors.amber,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Flexible(
+                                                child: Text(
+                                                  "+${controller.lastAwardedCoins > 0 ? controller.lastAwardedCoins : 1} Coins Earned!",
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    color: Colors.amberAccent,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (controller.isMultiplayer &&
+                                            controller
+                                                .opponentRematchRequested &&
+                                            !controller
+                                                .myRematchRequested) ...[
+                                          const SizedBox(height: 10),
+                                          const Text(
+                                            "Opponent wants a rematch!",
+                                            style: TextStyle(
+                                              color: Colors.greenAccent,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                        if (controller.isMultiplayer &&
+                                            controller.myRematchRequested) ...[
+                                          const SizedBox(height: 10),
+                                          const Text(
+                                            "Waiting for opponent to accept rematch...",
+                                            style: TextStyle(
+                                              color: Colors.cyanAccent,
+                                              fontSize: 12.5,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                        if (controller.isMultiplayer &&
+                                            controller
+                                                .opponentDeclinedRematch) ...[
+                                          const SizedBox(height: 10),
+                                          const Text(
+                                            "Opponent left the room.",
+                                            style: TextStyle(
+                                              color: Colors.white60,
+                                              fontSize: 12.5,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                        const SizedBox(height: 20),
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 10,
+                                          alignment: WrapAlignment.center,
+                                          children: [
+                                            if (!controller.isMultiplayer &&
+                                                !controller.isAsyncMatch)
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor:
+                                                      const Color(0xFF56AFC1),
+                                                  foregroundColor: Colors.white,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 18,
+                                                    vertical: 10,
+                                                  ),
+                                                ),
+                                                onPressed: () {
+                                                  controller.resetGame();
+                                                },
+                                                child: const Text(
+                                                  "PLAY AGAIN",
+                                                  style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold),
+                                                ),
+                                              ),
+                                            if (controller.isMultiplayer &&
+                                                controller.statusText !=
+                                                    "Opponent Forfeited!" &&
+                                                !controller
+                                                    .opponentDeclinedRematch)
+                                              ElevatedButton.icon(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor:
+                                                      const Color(0xFF27AE60),
+                                                  foregroundColor: Colors.white,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 10,
+                                                  ),
+                                                ),
+                                                icon: const Icon(Icons.replay,
+                                                    size: 17),
+                                                label: Text(
+                                                  controller.myRematchRequested
+                                                      ? "REQUESTED"
+                                                      : (controller
+                                                              .opponentRematchRequested
+                                                          ? "ACCEPT"
+                                                          : "REMATCH"),
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold),
+                                                ),
+                                                onPressed: controller
+                                                        .myRematchRequested
+                                                    ? null
+                                                    : () {
+                                                        controller
+                                                            .setMyRematchRequested();
+                                                        controller
+                                                            .onSendMultiplayerAction
+                                                            ?.call({
+                                                          "type":
+                                                              "REMATCH_REQUEST",
+                                                        });
+                                                      },
+                                              ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                    const Color(0xFFE74C3C),
+                                                foregroundColor: Colors.white,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 20,
+                                                  vertical: 10,
+                                                ),
+                                              ),
+                                              onPressed: () {
+                                                _intentionalExit = true;
+                                                if (controller.isMultiplayer) {
+                                                  controller
+                                                      .onSendMultiplayerAction
+                                                      ?.call({
+                                                    "type": "REMATCH_DECLINE",
+                                                  });
+                                                }
+                                                Navigator.pop(context);
+                                              },
+                                              child: const Text(
+                                                "QUIT",
+                                                style: TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.bold),
                                               ),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                      if (controller.isMultiplayer &&
-                                          controller.opponentRematchRequested &&
-                                          !controller.myRematchRequested) ...[
-                                        const SizedBox(height: 12),
-                                        const Text(
-                                          "Opponent wants a rematch!",
-                                          style: TextStyle(
-                                            color: Colors.greenAccent,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
                                       ],
-                                      if (controller.isMultiplayer &&
-                                          controller.myRematchRequested) ...[
-                                        const SizedBox(height: 12),
-                                        const Text(
-                                          "Waiting for opponent to accept rematch...",
-                                          style: TextStyle(
-                                            color: Colors.cyanAccent,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                      if (controller.isMultiplayer &&
-                                          controller.opponentDeclinedRematch) ...[
-                                        const SizedBox(height: 12),
-                                        const Text(
-                                          "Opponent left the room.",
-                                          style: TextStyle(
-                                            color: Colors.white60,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 22),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          if (!controller.isMultiplayer &&
-                                              !controller.isAsyncMatch)
-                                            ElevatedButton(
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor:
-                                                    const Color(0xFF56AFC1),
-                                                foregroundColor: Colors.white,
-                                              ),
-                                              onPressed: () {
-                                                controller.resetGame();
-                                              },
-                                              child: const Text(
-                                                "PLAY AGAIN",
-                                                style: TextStyle(
-                                                    fontWeight: FontWeight.bold),
-                                              ),
-                                            ),
-                                          if (controller.isMultiplayer &&
-                                              controller.statusText !=
-                                                  "Opponent Forfeited!" &&
-                                              !controller
-                                                  .opponentDeclinedRematch)
-                                            ElevatedButton.icon(
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor:
-                                                    const Color(0xFF27AE60),
-                                                foregroundColor: Colors.white,
-                                              ),
-                                              icon: const Icon(Icons.replay,
-                                                  size: 18),
-                                              label: Text(
-                                                controller.myRematchRequested
-                                                    ? "REQUESTED"
-                                                    : (controller
-                                                            .opponentRematchRequested
-                                                        ? "ACCEPT"
-                                                        : "REMATCH"),
-                                                style: const TextStyle(
-                                                    fontWeight: FontWeight.bold),
-                                              ),
-                                              onPressed: controller
-                                                      .myRematchRequested
-                                                  ? null
-                                                  : () {
-                                                      controller
-                                                          .setMyRematchRequested();
-                                                      controller
-                                                          .onSendMultiplayerAction
-                                                          ?.call({
-                                                        "type":
-                                                            "REMATCH_REQUEST",
-                                                      });
-                                                    },
-                                            ),
-                                          ElevatedButton(
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor:
-                                                  const Color(0xFFE74C3C),
-                                              foregroundColor: Colors.white,
-                                            ),
-                                            onPressed: () {
-                                              _intentionalExit = true;
-                                              if (controller.isMultiplayer) {
-                                                controller
-                                                    .onSendMultiplayerAction
-                                                    ?.call({
-                                                  "type": "REMATCH_DECLINE",
-                                                });
-                                              }
-                                              Navigator.pop(context);
-                                            },
-                                            child: const Text(
-                                              "QUIT",
-                                              style: TextStyle(
-                                                  fontWeight: FontWeight.bold),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2995,6 +3203,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
                   ],
+                ),
                 );
               },
             ),
@@ -3027,46 +3236,186 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         : "${controller.p2Name} Wins!";
   }
 
+  Widget _buildPlayerBarInner({
+    required bool isLeft,
+    required bool compact,
+    required String avatarAsset,
+    required String pieceAsset,
+    required String name,
+    required int score,
+    required int remaining,
+  }) {
+    final avatarSize = compact ? 30.0 : 38.0;
+    final starSize = compact ? 13.0 : 16.0;
+    final pieceSize = compact ? 14.0 : 17.0;
+
+    final avatar = Image.asset(
+      avatarAsset,
+      width: avatarSize,
+      height: avatarSize,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) =>
+          Icon(Icons.pets, color: Colors.white, size: avatarSize * 0.8),
+    );
+
+    final scoreAndPieces = <Widget>[
+      ...List.generate(
+        score,
+        (_) => Icon(Icons.star, color: Colors.amber, size: starSize),
+      ),
+      ...List.generate(
+        remaining,
+        (_) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Image.asset(
+            pieceAsset,
+            width: pieceSize,
+            height: pieceSize,
+            fit: BoxFit.contain,
+          ),
+        ),
+      ),
+    ];
+
+    if (compact) {
+      // Clean 2-row layout on mobile: Name on top, Stars + Remaining pieces neatly below!
+      final infoColumn = Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment:
+              isLeft ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          children: [
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                height: 1.15,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 2)],
+              ),
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: pieceSize,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment:
+                    isLeft ? Alignment.centerLeft : Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: isLeft
+                      ? scoreAndPieces
+                      : scoreAndPieces.reversed.toList(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: isLeft
+            ? [avatar, const SizedBox(width: 6), infoColumn]
+            : [infoColumn, const SizedBox(width: 6), avatar],
+      );
+    }
+
+    // Spacious single-row layout on tablet/desktop
+    final nameWidget = Flexible(
+      child: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+          shadows: [Shadow(color: Colors.black54, blurRadius: 2)],
+        ),
+      ),
+    );
+
+    return Row(
+      mainAxisAlignment:
+          isLeft ? MainAxisAlignment.start : MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: isLeft
+          ? [
+              avatar,
+              const SizedBox(width: 8),
+              nameWidget,
+              const SizedBox(width: 8),
+              ...scoreAndPieces,
+            ]
+          : [
+              ...scoreAndPieces.reversed,
+              const SizedBox(width: 8),
+              nameWidget,
+              const SizedBox(width: 8),
+              avatar,
+            ],
+    );
+  }
+
   Widget _buildTileBadge(MovePreviewInfo preview) {
-    String label = preview.rollUsed > 0 ? "+${preview.rollUsed}" : "-1";
+    final String stepLabel =
+        preview.rollUsed > 0 ? "+${preview.rollUsed}" : "-1";
+    IconData? icon;
+    String label = stepLabel;
     Color bg = const Color(0xFF1A2630);
     Color fg = Colors.white;
 
     if (preview.isFinish) {
-      label = "⭐ GOAL";
+      icon = Icons.flag;
+      label = "GOAL";
       bg = const Color(0xFFF1C40F);
       fg = Colors.black;
     } else if (preview.willCapture) {
-      label = "⚔️ $label";
+      icon = Icons.gps_fixed;
       bg = const Color(0xFFE74C3C);
     } else if (preview.willStack) {
-      label = "📚 $label";
+      icon = Icons.layers;
       bg = const Color(0xFF2980B9);
     } else if (preview.isShortcut) {
-      label = "↗ $label";
+      icon = Icons.turn_slight_right;
       bg = const Color(0xFF27AE60);
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white70, width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 4,
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 3,
           ),
         ],
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: fg,
-          fontSize: 9.5,
-          fontWeight: FontWeight.w900,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, color: fg, size: 10),
+            const SizedBox(width: 2),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: fg,
+              fontSize: 9.5,
+              height: 1.05,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3123,13 +3472,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Container(
+          height: 32,
           padding: EdgeInsets.symmetric(
-            horizontal: label != null ? 10 : 8,
-            vertical: 7,
+            horizontal: label != null ? 9 : 8,
           ),
           decoration: BoxDecoration(
             color: const Color(0xFF1F2B34).withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Colors.white24),
             boxShadow: [
               BoxShadow(
@@ -3140,8 +3489,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(icon, color: accent, size: 18),
+              Icon(icon, color: accent, size: 17),
               if (label != null) ...[
                 const SizedBox(width: 4),
                 Text(
@@ -3187,7 +3537,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 8),
                     SwitchListTile(
-                      activeColor: Colors.cyanAccent,
+                      activeThumbColor: Colors.cyanAccent,
                       title: const Text("Background Music",
                           style: TextStyle(color: Colors.white)),
                       value: shop.getSoundEnabled(),
@@ -3197,7 +3547,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       },
                     ),
                     SwitchListTile(
-                      activeColor: Colors.cyanAccent,
+                      activeThumbColor: Colors.cyanAccent,
                       title: const Text("Sound Effects (SFX)",
                           style: TextStyle(color: Colors.white)),
                       value: shop.getSfxEnabled(),
@@ -3207,7 +3557,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       },
                     ),
                     SwitchListTile(
-                      activeColor: Colors.amberAccent,
+                      activeThumbColor: Colors.amberAccent,
                       title: const Text("Fast Speed (2x)",
                           style: TextStyle(color: Colors.white)),
                       value: controller.isFastMode,

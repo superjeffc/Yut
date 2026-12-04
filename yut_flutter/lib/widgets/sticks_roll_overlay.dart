@@ -115,6 +115,7 @@ class _SticksRollOverlayState extends State<SticksRollOverlay> {
   @override
   Widget build(BuildContext context) {
     final meta = _metaFor(widget.rollValue);
+    final screenWidth = MediaQuery.of(context).size.width;
 
     return GestureDetector(
       onTap: widget.onTapSkip,
@@ -125,149 +126,173 @@ class _SticksRollOverlayState extends State<SticksRollOverlay> {
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: widget.showResult
-                ? _buildLandedView(meta)
-                : _buildTumblingView(),
+                ? _buildLandedView(meta, screenWidth)
+                : _buildTumblingView(screenWidth),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTumblingView() {
-    return Column(
+  Widget _buildTumblingView(double screenWidth) {
+    final spriteSize = screenWidth < 360 ? 150.0 : 180.0;
+    return Padding(
       key: const ValueKey("tumbling"),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 190,
-          width: 190,
-          child: Image.asset(
-            _currentFrame == 1
-                ? "assets/images/stick.png"
-                : "assets/images/stick$_currentFrame.png",
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) =>
-                const Icon(Icons.casino, color: Colors.amber, size: 72),
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          "THROWING STICKS...",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 2.0,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          "Tap to skip",
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.65),
-            fontSize: 12,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLandedView(_RollDisplayMeta meta) {
-    // Arrange which of the 4 sticks are flat-side-up (pale wood with X marks) vs round-side-up (dark wood)
-    final List<bool> isFlat = List.generate(4, (i) => i < meta.flatCount);
-
-    return Container(
-      key: const ValueKey("landed"),
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1F2B34).withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: meta.accent.withValues(alpha: 0.85),
-          width: meta.isBonus ? 3.0 : 2.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: meta.accent.withValues(alpha: 0.35),
-            blurRadius: 24,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Visual 4 wooden Yut sticks
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(4, (index) {
-              final flat = isFlat[index];
-              final isBackDoStick = meta.isBackDo && index == 0;
-              final tilt = (index - 1.5) * 0.045;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                child: Transform.rotate(
-                  angle: tilt,
-                  child: _YutStickVisual(
-                    isFlatSideUp: flat,
-                    isBackDoMarked: isBackDoStick,
-                  ),
-                ),
-              );
-            }),
+          SizedBox(
+            height: spriteSize,
+            width: spriteSize,
+            child: Image.asset(
+              _currentFrame == 1
+                  ? "assets/images/stick.png"
+                  : "assets/images/stick$_currentFrame.png",
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.casino, color: Colors.amber, size: 72),
+            ),
           ),
-          const SizedBox(height: 18),
-          // Korean + English + Step badge
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                meta.korean,
-                style: TextStyle(
-                  color: meta.accent,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                ),
+          const SizedBox(height: 14),
+          const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              "THROWING STICKS...",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.8,
               ),
-              const SizedBox(width: 10),
-              Text(
-                meta.english,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: meta.accent,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  meta.steps,
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
-            meta.subtitle,
+            "Tap to skip",
             style: TextStyle(
-              color: meta.isBonus ? Colors.amberAccent : Colors.white70,
-              fontSize: 13,
-              fontWeight: meta.isBonus ? FontWeight.bold : FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.65),
+              fontSize: 12,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLandedView(_RollDisplayMeta meta, double screenWidth) {
+    final List<bool> isFlat = List.generate(4, (i) => i < meta.flatCount);
+    final bool compact = screenWidth < 370;
+
+    return ConstrainedBox(
+      key: const ValueKey("landed"),
+      constraints: BoxConstraints(
+        maxWidth: min(screenWidth - 28, 350),
+      ),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 18 : 24,
+          vertical: compact ? 16 : 20,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1F2B34).withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: meta.accent.withValues(alpha: 0.85),
+            width: meta.isBonus ? 3.0 : 2.0,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: meta.accent.withValues(alpha: 0.35),
+              blurRadius: 24,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Visual 4 wooden Yut sticks (scales cleanly on narrow phones)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(4, (index) {
+                  final flat = isFlat[index];
+                  final isBackDoStick = meta.isBackDo && index == 0;
+                  final tilt = (index - 1.5) * 0.045;
+                  return Padding(
+                    padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 7),
+                    child: Transform.rotate(
+                      angle: tilt,
+                      child: _YutStickVisual(
+                        isFlatSideUp: flat,
+                        isBackDoMarked: isBackDoStick,
+                        compact: compact,
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Korean + English + Step badge (never overflows on 320px!)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    meta.korean,
+                    style: TextStyle(
+                      color: meta.accent,
+                      fontSize: compact ? 24 : 28,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    meta.english,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 20 : 24,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: meta.accent,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      meta.steps,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              meta.subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: meta.isBonus ? Colors.amberAccent : Colors.white70,
+                fontSize: 12.5,
+                fontWeight: meta.isBonus ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -276,17 +301,19 @@ class _SticksRollOverlayState extends State<SticksRollOverlay> {
 class _YutStickVisual extends StatelessWidget {
   final bool isFlatSideUp;
   final bool isBackDoMarked;
+  final bool compact;
 
   const _YutStickVisual({
     required this.isFlatSideUp,
     required this.isBackDoMarked,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 30,
-      height: 112,
+      width: compact ? 26 : 30,
+      height: compact ? 96 : 112,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(isFlatSideUp ? 7 : 15),
         gradient: isFlatSideUp
@@ -333,13 +360,13 @@ class _YutStickVisual extends StatelessWidget {
                         "X",
                         style: TextStyle(
                           color: Color(0xFFC0392B),
-                          fontSize: 13,
+                          fontSize: 12,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                       Container(
-                        width: 12,
-                        height: 12,
+                        width: 11,
+                        height: 11,
                         decoration: const BoxDecoration(
                           color: Color(0xFFE74C3C),
                           shape: BoxShape.circle,
@@ -349,7 +376,7 @@ class _YutStickVisual extends StatelessWidget {
                         "X",
                         style: TextStyle(
                           color: Color(0xFFC0392B),
-                          fontSize: 13,
+                          fontSize: 12,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -359,7 +386,7 @@ class _YutStickVisual extends StatelessWidget {
                         "X",
                         style: TextStyle(
                           color: Color(0xFF7B4F24),
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -367,7 +394,7 @@ class _YutStickVisual extends StatelessWidget {
                         "X",
                         style: TextStyle(
                           color: Color(0xFF7B4F24),
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -375,7 +402,7 @@ class _YutStickVisual extends StatelessWidget {
                         "X",
                         style: TextStyle(
                           color: Color(0xFF7B4F24),
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -384,7 +411,7 @@ class _YutStickVisual extends StatelessWidget {
           : Center(
               child: Container(
                 width: 4,
-                height: 76,
+                height: compact ? 64 : 76,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(2),

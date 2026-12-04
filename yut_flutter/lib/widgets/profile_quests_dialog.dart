@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
@@ -41,6 +42,8 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
   @override
   Widget build(BuildContext context) {
     final shop = Shop.instance;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
     final aiGames = shop.getGames();
     final aiWins = shop.getWins();
     final onlineGames = shop.getOnlineGames();
@@ -55,16 +58,19 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
 
     return AlertDialog(
       backgroundColor: const Color(0xFF243442),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      titlePadding: const EdgeInsets.fromLTRB(20, 18, 16, 8),
+      titlePadding: const EdgeInsets.fromLTRB(16, 16, 14, 8),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       title: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Image.asset(
             shop.getIconImagePath(selectedAvatar),
-            width: 36,
-            height: 36,
-            errorBuilder: (_, __, ___) =>
-                const Icon(Icons.person, color: Colors.cyanAccent, size: 32),
+            width: 34,
+            height: 34,
+            errorBuilder: (_, _, _) =>
+                const Icon(Icons.person, color: Colors.cyanAccent, size: 30),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -73,7 +79,7 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                     controller: _nameCtrl,
                     autofocus: true,
                     maxLength: 18,
-                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
                     decoration: const InputDecoration(
                       isDense: true,
                       counterText: "",
@@ -88,28 +94,34 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         children: [
                           Flexible(
                             child: Text(
                               shop.getDisplayName(),
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 17,
+                                fontSize: 16,
                               ),
                             ),
                           ),
                           if (!isLinked)
-                            IconButton(
-                              padding: const EdgeInsets.only(left: 4),
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.edit,
-                                  color: Colors.cyanAccent, size: 16),
-                              onPressed: () =>
-                                  setState(() => _editingName = true),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() => _editingName = true),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.edit,
+                                  color: Colors.cyanAccent,
+                                  size: 15,
+                                ),
+                              ),
                             ),
                         ],
                       ),
@@ -125,8 +137,9 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                     ],
                   ),
           ),
+          const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: const Color(0xFFF1C40F),
               borderRadius: BorderRadius.circular(14),
@@ -134,14 +147,14 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.monetization_on, color: Colors.black, size: 16),
+                const Icon(Icons.monetization_on, color: Colors.black, size: 15),
                 const SizedBox(width: 4),
                 Text(
                   "${shop.getCoins()}",
                   style: const TextStyle(
                     color: Colors.black,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontSize: 13,
                   ),
                 ),
               ],
@@ -149,8 +162,11 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
           ),
         ],
       ),
-      content: SizedBox(
-        width: 420,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: min(screenWidth - 40, 420),
+          maxHeight: screenHeight * 0.65,
+        ),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,8 +181,10 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       shop.submitLeaderboardEntry();
                       setState(() => _editingName = false);
                     },
-                    child: const Text("Save Nickname",
-                        style: TextStyle(color: Colors.cyanAccent)),
+                    child: const Text(
+                      "Save Nickname",
+                      style: TextStyle(color: Colors.cyanAccent),
+                    ),
                   ),
                 ),
               const Text(
@@ -198,13 +216,17 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       Colors.orangeAccent),
                   const SizedBox(width: 8),
                   _statTile(
-                      "Best Streak", "${shop.getBestStreak()}🔥", Colors.pinkAccent),
+                    "Streak",
+                    "${shop.getBestStreak()}",
+                    Colors.pinkAccent,
+                    trailingIcon: Icons.local_fire_department,
+                  ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               const Row(
                 children: [
-                  Icon(Icons.emoji_events, color: Colors.amberAccent, size: 18),
+                  Icon(Icons.emoji_events, color: Colors.amberAccent, size: 17),
                   SizedBox(width: 6),
                   Text(
                     "DAILY QUESTS",
@@ -237,6 +259,7 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                     ),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Column(
@@ -250,6 +273,7 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                                 fontSize: 13,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               quest.description,
                               style: const TextStyle(
@@ -293,51 +317,76 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       ),
                       const SizedBox(width: 10),
                       if (claimed)
-                        const Icon(Icons.check_circle,
-                            color: Colors.greenAccent, size: 24)
-                      else if (canClaim)
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFF1C40F),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            minimumSize: const Size(64, 34),
+                        const SizedBox(
+                          width: 58,
+                          child: Center(
+                            child: Icon(Icons.check_circle,
+                                color: Colors.greenAccent, size: 24),
                           ),
-                          onPressed: () {
-                            final earned = shop.claimQuest(quest.id);
-                            if (earned > 0) {
-                              SoundService.instance.play("bonus", haptic: true);
-                              widget.onCoinsChanged?.call();
-                              setState(() {});
-                            }
-                          },
-                          child: Text(
-                            "+${quest.rewardCoins}",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 13,
+                        )
+                      else if (canClaim)
+                        SizedBox(
+                          width: 58,
+                          height: 32,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFF1C40F),
+                              foregroundColor: Colors.black,
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () {
+                              final earned = shop.claimQuest(quest.id);
+                              if (earned > 0) {
+                                SoundService.instance
+                                    .play("bonus", haptic: true);
+                                widget.onCoinsChanged?.call();
+                                setState(() {});
+                              }
+                            },
+                            child: Text(
+                              "+${quest.rewardCoins}",
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         )
                       else
                         Container(
+                          constraints: const BoxConstraints(minWidth: 58),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                            horizontal: 7,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: Colors.amber.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Text(
-                            "+${quest.rewardCoins}🪙",
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.monetization_on,
+                                  color: Colors.amberAccent,
+                                  size: 13,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  "+${quest.rewardCoins}",
+                                  style: const TextStyle(
+                                    color: Colors.amberAccent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -358,29 +407,52 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
     );
   }
 
-  Widget _statTile(String label, String value, Color accent) {
+  Widget _statTile(
+    String label,
+    String value,
+    Color accent, {
+    IconData? trailingIcon,
+  }) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
         decoration: BoxDecoration(
           color: const Color(0xFF1B2731),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: accent.withValues(alpha: 0.25)),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: accent,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  if (trailingIcon != null) ...[
+                    const SizedBox(width: 2),
+                    Icon(trailingIcon, color: accent, size: 15),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
+              ),
             ),
           ],
         ),

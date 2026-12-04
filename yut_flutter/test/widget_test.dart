@@ -229,7 +229,7 @@ void main() {
       expect(find.text("Async"), findsOneWidget);
       expect(find.text("Ranks"), findsOneWidget);
       expect(find.text("FIND ONLINE MATCH"), findsOneWidget);
-      expect(find.text("Queue in Background & Play AI"), findsOneWidget);
+      expect(find.text("Play AI While Queued"), findsOneWidget);
       expect(find.text("Instant Match vs Online Bot"), findsOneWidget);
 
       // Unmount cleanly so MatchmakingService disposes its presence timer

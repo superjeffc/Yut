@@ -29,17 +29,14 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // Friend Room tab
   final TextEditingController _joinRoomCtrl = TextEditingController();
   int _privateTargetScore = 4;
 
-  // Async Matches tab
   final TextEditingController _joinAsyncCtrl = TextEditingController();
   bool _loadingAsync = false;
   String? _asyncError;
   List<Map<String, dynamic>> _asyncGames = [];
 
-  // Leaderboard tab
   bool _loadingLeaderboard = false;
   String? _leaderboardError;
   List<Map<String, dynamic>> _leaderboardEntries = [];
@@ -132,7 +129,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     final rand = Random();
     final botName = botNames[rand.nextInt(botNames.length)];
 
-    // Pick a distinct avatar for the bot opponent
     final myAvatar = shop.getSelectedAnimals().first;
     final candidates = shop.costs.keys.where((a) => a != myAvatar).toList();
     final botAvatar = candidates[rand.nextInt(candidates.length)];
@@ -176,7 +172,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     context.read<MatchmakingService>().cancelSearch(silent: true);
     widget.controller.configureOnlineMatch(
       roomId: code,
-      playerIndex: -1, // auto-assign seat in YutGameRoom!
+      playerIndex: -1,
       privateRoom: true,
       startWaiting: false,
     );
@@ -219,7 +215,9 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
       await Clipboard.setData(ClipboardData(text: link));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Turn-based match $code created! Invite link copied.")),
+        SnackBar(
+            content:
+                Text("Turn-based match $code created! Invite link copied.")),
       );
       widget.controller.configureAsyncMatch(game);
       Navigator.pop(context);
@@ -294,6 +292,10 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   @override
   Widget build(BuildContext context) {
     final mm = context.watch<MatchmakingService>();
+    final media = MediaQuery.of(context);
+    final availHeight = media.size.height - media.viewInsets.bottom;
+    final dialogHeight = min(400.0, max(240.0, availHeight * 0.56));
+    final dialogWidth = min(media.size.width - 28, 460.0);
 
     if (mm.outdatedMinVersion != null && !_didTriggerOutdated) {
       _didTriggerOutdated = true;
@@ -307,26 +309,29 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
 
     return AlertDialog(
       backgroundColor: const Color(0xFF22313F),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      titlePadding: const EdgeInsets.fromLTRB(18, 16, 12, 0),
-      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      titlePadding: const EdgeInsets.fromLTRB(16, 16, 14, 4),
+      contentPadding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       title: Row(
         children: [
-          const Icon(Icons.public, color: Colors.cyanAccent),
+          const Icon(Icons.public, color: Colors.cyanAccent, size: 22),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
               "Online Hub",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 19,
+                fontSize: 18,
               ),
             ),
           ),
-          // Live lobby presence badge
+          const SizedBox(width: 6),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
               color: mm.waitingCount > 0
                   ? Colors.greenAccent.withValues(alpha: 0.2)
@@ -343,7 +348,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
               children: [
                 Icon(
                   Icons.circle,
-                  size: 8,
+                  size: 7,
                   color: mm.waitingCount > 0
                       ? Colors.greenAccent
                       : Colors.cyanAccent,
@@ -367,8 +372,8 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
         ],
       ),
       content: SizedBox(
-        width: min(MediaQuery.of(context).size.width * 0.92, 460),
-        height: 410,
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
           children: [
             TabBar(
@@ -389,7 +394,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                 Tab(icon: Icon(Icons.leaderboard, size: 18), text: "Ranks"),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Expanded(
               child: TabBarView(
                 controller: _tabController,
@@ -423,165 +428,177 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     final showBotOffer = mm.isSearching && mm.waitSeconds >= 18;
 
     return SingleChildScrollView(
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A2630),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.cyan.withValues(alpha: 0.25)),
-            ),
-            child: Column(
-              children: [
-                if (mm.isSearching) ...[
-                  const SizedBox(height: 6),
-                  const CircularProgressIndicator(color: Colors.cyanAccent),
-                  const SizedBox(height: 14),
-                  Text(
-                    "${mm.statusMessage}  (${_formatElapsed(mm.waitSeconds)})",
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A2630),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.cyan.withValues(alpha: 0.25)),
+        ),
+        child: Column(
+          children: [
+            if (mm.isSearching) ...[
+              const SizedBox(height: 4),
+              const CircularProgressIndicator(color: Colors.cyanAccent),
+              const SizedBox(height: 12),
+              Text(
+                "${mm.statusMessage} (${_formatElapsed(mm.waitSeconds)})",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                "Win: +5 coins • Loss: +2 coins",
+                style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF56AFC1),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 11, horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.smart_toy, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      "Play vs AI While Waiting",
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    "Winner earns +5 coins • Runner-up earns +2 coins",
-                    style: TextStyle(color: Colors.amberAccent, fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  // Play AI while waiting in background!
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF56AFC1),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                      ),
-                      icon: const Icon(Icons.smart_toy, size: 18),
-                      label: const Text(
-                        "Play vs AI While Waiting",
+                  onPressed: () => _playAiWhileWaiting(mm),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (showBotOffer)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF27AE60),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 11, horizontal: 12),
+                    ),
+                    icon: const Icon(Icons.flash_on, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        "Play Online Bot (+5/+2 Coins)",
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      onPressed: () => _playAiWhileWaiting(mm),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (showBotOffer)
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF27AE60),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                        ),
-                        icon: const Icon(Icons.flash_on, size: 18),
-                        label: const Text(
-                          "Start Now vs Online Bot (+5/+2 Coins)",
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        onPressed: () => _startBotBackfillMatch(mm),
-                      ),
-                    )
-                  else
-                    Text(
-                      "Online bot backfill unlocks in ${18 - mm.waitSeconds}s if lobby is quiet",
-                      style: const TextStyle(color: Colors.white54, fontSize: 11),
-                      textAlign: TextAlign.center,
-                    ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => mm.cancelSearch(),
-                    child: const Text(
-                      "Cancel Search",
-                      style: TextStyle(color: Colors.redAccent),
-                    ),
-                  ),
-                ] else ...[
-                  const Icon(Icons.sports_esports,
-                      color: Colors.cyanAccent, size: 42),
-                  const SizedBox(height: 8),
-                  const Text(
-                    "Real-Time 1v1 Quick Match",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    mm.waitingCount > 0
-                        ? "Someone is waiting right now — jump in!"
-                        : "Play AI while queued or invite a friend anytime.",
-                    style: TextStyle(
-                      color: mm.waitingCount > 0
-                          ? Colors.greenAccent
-                          : Colors.white70,
-                      fontSize: 12,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  if (mm.errorMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      mm.errorMessage!,
-                      style:
-                          const TextStyle(color: Colors.redAccent, fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF56AFC1),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      icon: const Icon(Icons.search),
-                      label: const Text(
-                        "FIND ONLINE MATCH",
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      onPressed: () => _startQuickMatch(mm),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.cyanAccent,
-                        side: BorderSide(
-                            color: Colors.cyanAccent.withValues(alpha: 0.5)),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      icon: const Icon(Icons.smart_toy, size: 18),
-                      label: const Text("Queue in Background & Play AI"),
-                      onPressed: () => _playAiWhileWaiting(mm),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
                     onPressed: () => _startBotBackfillMatch(mm),
-                    child: const Text(
-                      "Instant Match vs Online Bot",
-                      style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+                  ),
+                )
+              else
+                Text(
+                  "Online bot match unlocks in ${18 - mm.waitSeconds}s if quiet",
+                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                  textAlign: TextAlign.center,
+                ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => mm.cancelSearch(),
+                child: const Text(
+                  "Cancel Search",
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+              ),
+            ] else ...[
+              const Icon(Icons.sports_esports,
+                  color: Colors.cyanAccent, size: 38),
+              const SizedBox(height: 6),
+              const Text(
+                "Real-Time 1v1 Quick Match",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                mm.waitingCount > 0
+                    ? "Someone is waiting right now — jump in!"
+                    : "Play AI while queued or invite a friend anytime.",
+                style: TextStyle(
+                  color: mm.waitingCount > 0
+                      ? Colors.greenAccent
+                      : Colors.white70,
+                  fontSize: 12,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (mm.errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  mm.errorMessage!,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF56AFC1),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 12, horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.search, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      "FIND ONLINE MATCH",
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
-        ],
+                  onPressed: () => _startQuickMatch(mm),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.cyanAccent,
+                    side: BorderSide(
+                        color: Colors.cyanAccent.withValues(alpha: 0.5)),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 10, horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.smart_toy, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text("Play AI While Queued"),
+                  ),
+                  onPressed: () => _playAiWhileWaiting(mm),
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => _startBotBackfillMatch(mm),
+                child: const Text(
+                  "Instant Match vs Online Bot",
+                  style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -590,12 +607,46 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   // TAB 2: PRIVATE ROOM CODE + SHAREABLE INVITE LINK
   // --------------------------------------------------------------------------
   Widget _buildFriendRoomTab() {
+    Widget modePill(String label, int val, Color activeBg, Color activeFg) {
+      final selected = _privateTargetScore == val;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _privateTargetScore = val),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            decoration: BoxDecoration(
+              color: selected ? activeBg : const Color(0xFF121C24),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected ? activeBg : Colors.white24,
+              ),
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? activeFg : Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: const Color(0xFF1A2630),
               borderRadius: BorderRadius.circular(14),
@@ -609,45 +660,25 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: 14.5,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 const Text(
-                  "Get a 6-letter code & direct web link to send to a friend.",
+                  "Share a 6-letter code or direct link with a friend.",
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    ChoiceChip(
-                      label: const Text("Standard (4)"),
-                      selected: _privateTargetScore == 4,
-                      selectedColor: const Color(0xFF56AFC1),
-                      labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold),
-                      onSelected: (_) =>
-                          setState(() => _privateTargetScore = 4),
-                    ),
+                    modePill("Standard (4)", 4, const Color(0xFF56AFC1),
+                        Colors.white),
                     const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text("Blitz (3)"),
-                      selected: _privateTargetScore == 3,
-                      selectedColor: Colors.orangeAccent,
-                      labelStyle: TextStyle(
-                          color: _privateTargetScore == 3
-                              ? Colors.black
-                              : Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold),
-                      onSelected: (_) =>
-                          setState(() => _privateTargetScore = 3),
-                    ),
+                    modePill(
+                        "Blitz (3)", 3, Colors.orangeAccent, Colors.black),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -656,10 +687,13 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 11),
                     ),
-                    icon: const Icon(Icons.add_link),
-                    label: const Text(
-                      "CREATE FRIEND ROOM",
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    icon: const Icon(Icons.add_link, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        "CREATE FRIEND ROOM",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                     onPressed: _createPrivateRoom,
                   ),
@@ -667,9 +701,9 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: const Color(0xFF1A2630),
               borderRadius: BorderRadius.circular(14),
@@ -683,54 +717,64 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: 14.5,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: _joinRoomCtrl,
-                        textCapitalization: TextCapitalization.characters,
-                        maxLength: 10,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 2,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: "e.g. K7M2P9",
-                          hintStyle: const TextStyle(
-                              color: Colors.white38, letterSpacing: 1),
-                          counterText: "",
-                          filled: true,
-                          fillColor: const Color(0xFF121C24),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
+                      child: SizedBox(
+                        height: 44,
+                        child: TextField(
+                          controller: _joinRoomCtrl,
+                          textCapitalization: TextCapitalization.characters,
+                          maxLength: 10,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            letterSpacing: 1.8,
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
+                          decoration: InputDecoration(
+                            hintText: "e.g. K7M2P9",
+                            hintStyle: const TextStyle(
+                              color: Colors.white38,
+                              letterSpacing: 1,
+                              fontSize: 13,
+                            ),
+                            counterText: "",
+                            filled: true,
+                            fillColor: const Color(0xFF121C24),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF56AFC1),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
+                    SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF56AFC1),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
-                      ),
-                      onPressed: _joinPrivateRoom,
-                      child: const Text(
-                        "JOIN",
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        onPressed: _joinPrivateRoom,
+                        child: const Text(
+                          "JOIN",
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],
@@ -744,57 +788,113 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   }
 
   // --------------------------------------------------------------------------
-  // TAB 3: ASYNC / TURN-BASED MATCHES (Play on your own schedule!)
+  // TAB 3: ASYNC / TURN-BASED MATCHES (Clean 2-row toolbar — zero overflow!)
   // --------------------------------------------------------------------------
   Widget _buildAsyncTab() {
     final myId = Shop.instance.getPlayerId();
 
     return Column(
       children: [
+        // Row 1: Create + Refresh
         Row(
           children: [
             Expanded(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF56AFC1),
-                  foregroundColor: Colors.white,
+              child: SizedBox(
+                height: 38,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF27AE60),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      "New Turn-Based Match",
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ),
+                  onPressed: _loadingAsync ? null : _createAsyncMatch,
                 ),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text("New Match",
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: _loadingAsync ? null : _createAsyncMatch,
               ),
             ),
             const SizedBox(width: 8),
             SizedBox(
-              width: 115,
-              child: TextField(
-                controller: _joinAsyncCtrl,
-                textCapitalization: TextCapitalization.characters,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: "Code",
-                  hintStyle: const TextStyle(color: Colors.white38),
-                  isDense: true,
-                  filled: true,
-                  fillColor: const Color(0xFF121C24),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide.none,
+              width: 38,
+              height: 38,
+              child: Material(
+                color: const Color(0xFF1A2630),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _loadingAsync ? null : _loadAsyncGames,
+                  child: const Icon(Icons.refresh,
+                      color: Colors.white70, size: 19),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // Row 2: Join by Code
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 38,
+                child: TextField(
+                  controller: _joinAsyncCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.4,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: "Join by match code...",
+                    hintStyle: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 12,
+                      letterSpacing: 0.4,
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFF121C24),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: const Icon(Icons.login, color: Colors.greenAccent),
-              tooltip: "Join Async Match",
-              onPressed: _loadingAsync ? null : _joinAsyncMatch,
-            ),
-            IconButton(
-              icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
-              tooltip: "Refresh",
-              onPressed: _loadingAsync ? null : _loadAsyncGames,
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 38,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF56AFC1),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: _loadingAsync ? null : _joinAsyncMatch,
+                child: const Text(
+                  "JOIN",
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
+              ),
             ),
           ],
         ),
@@ -805,6 +905,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
             child: Text(
               _asyncError!,
               style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              textAlign: TextAlign.center,
             ),
           ),
         Expanded(
@@ -813,10 +914,13 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   child: CircularProgressIndicator(color: Colors.cyanAccent))
               : _asyncGames.isEmpty
                   ? const Center(
-                      child: Text(
-                        "No turn-based matches yet!\nCreate one and share the link so friends can take turns anytime.",
-                        style: TextStyle(color: Colors.white60, fontSize: 13),
-                        textAlign: TextAlign.center,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          "No turn-based matches yet!\nCreate one and share the link so friends can take turns anytime.",
+                          style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     )
                   : ListView.builder(
@@ -833,83 +937,125 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                         final isMyTurn = status != "finished" && turn == mySeat;
                         final code = g["code"].toString();
 
-                        return Card(
-                          color: const Color(0xFF1A2630),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            dense: true,
-                            title: Row(
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _openExistingAsyncMatch(g),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1A2630),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isMyTurn
+                                    ? Colors.greenAccent.withValues(alpha: 0.4)
+                                    : Colors.white10,
+                              ),
+                            ),
+                            child: Row(
                               children: [
                                 Expanded(
-                                  child: Text(
-                                    "vs. $oppName",
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              "vs. $oppName",
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: status == "finished"
+                                                  ? Colors.white12
+                                                  : (isMyTurn
+                                                      ? Colors.greenAccent
+                                                          .withValues(
+                                                              alpha: 0.2)
+                                                      : Colors.amber.withValues(
+                                                          alpha: 0.15)),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              status == "finished"
+                                                  ? "DONE"
+                                                  : (isMyTurn
+                                                      ? "YOUR TURN"
+                                                      : "WAITING"),
+                                              style: TextStyle(
+                                                color: status == "finished"
+                                                    ? Colors.white54
+                                                    : (isMyTurn
+                                                        ? Colors.greenAccent
+                                                        : Colors.amberAccent),
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        "$code • ${g["lastSummary"] ?? ""}",
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: status == "finished"
-                                        ? Colors.white12
-                                        : (isMyTurn
-                                            ? Colors.greenAccent
-                                                .withValues(alpha: 0.2)
-                                            : Colors.amber
-                                                .withValues(alpha: 0.15)),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    status == "finished"
-                                        ? "FINISHED"
-                                        : (isMyTurn ? "YOUR TURN" : "WAITING"),
-                                    style: TextStyle(
-                                      color: status == "finished"
-                                          ? Colors.white54
-                                          : (isMyTurn
-                                              ? Colors.greenAccent
-                                              : Colors.amberAccent),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
+                                const SizedBox(width: 6),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () async {
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    final link =
+                                        "${getShareBaseUrl()}/?async=$code";
+                                    await Clipboard.setData(
+                                        ClipboardData(text: link));
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              "Copied async link for $code!"),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(6),
+                                    child: Icon(
+                                      Icons.copy,
+                                      color: Colors.cyanAccent,
+                                      size: 18,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                            subtitle: Text(
-                              "Code: $code • ${g["lastSummary"] ?? ""}",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white60, fontSize: 11),
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.copy,
-                                  color: Colors.cyanAccent, size: 18),
-                              tooltip: "Copy Invite Link",
-                              onPressed: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                final link =
-                                    "${getShareBaseUrl()}/?async=$code";
-                                await Clipboard.setData(
-                                    ClipboardData(text: link));
-                                if (mounted) {
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                        content: Text(
-                                            "Copied async link for $code!")),
-                                  );
-                                }
-                              },
-                            ),
-                            onTap: () => _openExistingAsyncMatch(g),
                           ),
                         );
                       },
@@ -930,7 +1076,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
         if (_myLeaderboardEntry != null)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.cyanAccent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
@@ -944,24 +1090,29 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   style: const TextStyle(
                     color: Colors.amberAccent,
                     fontWeight: FontWeight.w900,
-                    fontSize: 16,
+                    fontSize: 15,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     "${_myLeaderboardEntry!["name"]} (You)",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
                 Text(
                   "${_myLeaderboardEntry!["rating"]} pts",
                   style: const TextStyle(
                     color: Colors.cyanAccent,
                     fontWeight: FontWeight.bold,
+                    fontSize: 13,
                   ),
                 ),
               ],
@@ -984,8 +1135,10 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                           const SizedBox(height: 8),
                           TextButton(
                             onPressed: _loadLeaderboard,
-                            child: const Text("Retry",
-                                style: TextStyle(color: Colors.cyanAccent)),
+                            child: const Text(
+                              "Retry",
+                              style: TextStyle(color: Colors.cyanAccent),
+                            ),
                           ),
                         ],
                       ),
@@ -1021,23 +1174,32 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                                 children: [
                                   SizedBox(
                                     width: 28,
-                                    child: Text(
-                                      i == 0
-                                          ? "🥇"
-                                          : (i == 1
-                                              ? "🥈"
-                                              : (i == 2 ? "🥉" : "#${i + 1}")),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                    child: Center(
+                                      child: i < 3
+                                          ? Icon(
+                                              Icons.emoji_events,
+                                              size: 18,
+                                              color: i == 0
+                                                  ? const Color(0xFFF1C40F)
+                                                  : (i == 1
+                                                      ? const Color(0xFFBDC3C7)
+                                                      : const Color(0xFFCD7F32)),
+                                            )
+                                          : Text(
+                                              "#${i + 1}",
+                                              style: const TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
                                     ),
                                   ),
                                   Image.asset(
                                     Shop.instance.getIconImagePath(avatar),
                                     width: 26,
                                     height: 26,
-                                    errorBuilder: (_, __, ___) => const Icon(
+                                    errorBuilder: (_, _, _) => const Icon(
                                       Icons.pets,
                                       color: Colors.white,
                                       size: 20,
@@ -1051,6 +1213,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                                       children: [
                                         Text(
                                           (row["name"] ?? "Player").toString(),
+                                          maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             color: Colors.white,
@@ -1060,14 +1223,17 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                                         ),
                                         Text(
                                           "Online: ${row["online_wins"] ?? 0}W • AI: ${row["ai_wins"] ?? 0}W",
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             color: Colors.white54,
-                                            fontSize: 10,
+                                            fontSize: 10.5,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 6),
                                   Text(
                                     "${row["rating"] ?? 1000}",
                                     style: const TextStyle(

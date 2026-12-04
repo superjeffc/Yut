@@ -21,25 +21,29 @@ class GlobalMatchmakingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final topPad = MediaQuery.of(context).padding.top;
+    final compact = screenWidth < 390;
+
     return Consumer<MatchmakingService>(
       builder: (context, mm, _) {
         return Stack(
           children: [
             child,
 
-            // Slim floating pill when searching in the background (e.g. while playing AI!)
+            // Slim floating pill when searching in the background
             if (mm.isSearching && mm.isBackgroundMode && mm.pendingMatch == null)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 8,
-                left: 0,
-                right: 0,
+                top: topPad + 6,
+                left: 12,
+                right: 12,
                 child: Center(
                   child: Material(
                     color: Colors.transparent,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
+                        horizontal: 12,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF1A252F).withValues(alpha: 0.94),
@@ -59,29 +63,36 @@ class GlobalMatchmakingOverlay extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const SizedBox(
-                            width: 14,
-                            height: 14,
+                            width: 13,
+                            height: 13,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.cyanAccent,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            "Online queue • ${_formatElapsed(mm.waitSeconds)}",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                          Flexible(
+                            child: Text(
+                              "Online queue • ${_formatElapsed(mm.waitSeconds)}",
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          GestureDetector(
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
                             onTap: () => mm.cancelSearch(),
-                            child: const Icon(
-                              Icons.close,
-                              color: Colors.white70,
-                              size: 16,
+                            child: const Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.close,
+                                color: Colors.white70,
+                                size: 16,
+                              ),
                             ),
                           ),
                         ],
@@ -91,19 +102,19 @@ class GlobalMatchmakingOverlay extends StatelessWidget {
                 ),
               ),
 
-            // Match Found Accept/Decline Banner!
+            // Match Found Accept/Decline Banner (responsive for narrow mobile!)
             if (mm.pendingMatch != null)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 10,
-                left: 14,
-                right: 14,
+                top: topPad + 8,
+                left: 12,
+                right: 12,
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 460),
                     child: Material(
                       color: Colors.transparent,
                       child: Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: EdgeInsets.all(compact ? 12 : 14),
                         decoration: BoxDecoration(
                           color: const Color(0xFF1D2D3A),
                           borderRadius: BorderRadius.circular(18),
@@ -119,74 +130,85 @@ class GlobalMatchmakingOverlay extends StatelessWidget {
                             ),
                           ],
                         ),
-                        child: Row(
-                          children: [
-                            Image.asset(
-                              Shop.instance.getIconImagePath(
-                                mm.pendingMatch!.opponentAvatar,
-                              ),
-                              width: 40,
-                              height: 40,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                Icons.sports_esports,
-                                color: Colors.amberAccent,
-                                size: 32,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        child: compact
+                            ? Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    "Match Found! (${mm.pendingSecondsLeft}s)",
-                                    style: const TextStyle(
-                                      color: Colors.amberAccent,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 14,
+                                  _buildMatchInfoRow(mm),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.white70,
+                                            side: const BorderSide(
+                                                color: Colors.white24),
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 8),
+                                          ),
+                                          onPressed: () =>
+                                              mm.declinePendingMatch(),
+                                          child: const Text("Later"),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFF27AE60),
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 8),
+                                          ),
+                                          onPressed: () {
+                                            final m = mm.consumePendingMatch();
+                                            if (m != null) onAcceptMatch(m);
+                                          },
+                                          child: const Text(
+                                            "JOIN MATCH",
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(child: _buildMatchInfoRow(mm)),
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: () => mm.declinePendingMatch(),
+                                    child: const Text(
+                                      "Later",
+                                      style: TextStyle(color: Colors.white60),
                                     ),
                                   ),
-                                  Text(
-                                    "vs. ${mm.pendingMatch!.opponentName}",
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF27AE60),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      final m = mm.consumePendingMatch();
+                                      if (m != null) onAcceptMatch(m);
+                                    },
+                                    child: const Text(
+                                      "JOIN",
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => mm.declinePendingMatch(),
-                              child: const Text(
-                                "Later",
-                                style: TextStyle(color: Colors.white60),
-                              ),
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF27AE60),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                              ),
-                              onPressed: () {
-                                final m = mm.consumePendingMatch();
-                                if (m != null) {
-                                  onAcceptMatch(m);
-                                }
-                              },
-                              child: const Text(
-                                "JOIN",
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),
@@ -195,6 +217,51 @@ class GlobalMatchmakingOverlay extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildMatchInfoRow(MatchmakingService mm) {
+    return Row(
+      children: [
+        Image.asset(
+          Shop.instance.getIconImagePath(mm.pendingMatch!.opponentAvatar),
+          width: 36,
+          height: 36,
+          errorBuilder: (_, _, _) => const Icon(
+            Icons.sports_esports,
+            color: Colors.amberAccent,
+            size: 30,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                "Match Found! (${mm.pendingSecondsLeft}s)",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.amberAccent,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                ),
+              ),
+              Text(
+                "vs. ${mm.pendingMatch!.opponentName}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

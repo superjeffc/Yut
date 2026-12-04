@@ -265,7 +265,10 @@ class Shop {
     }
   }
 
-  bool isUnlocked(String animal) => _getInt(animal, 0) != 0;
+  bool isUnlocked(String animal) {
+    if ((costs[animal] ?? -1) == 0) return true;
+    return _getInt(animal, 0) != 0;
+  }
 
   bool makePurchase(String animal) {
     int cost = costs[animal] ?? 0;
