@@ -157,7 +157,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.4.1";
+  static const String appVersion = "4.4.2";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
@@ -304,14 +304,14 @@ class GameController extends ChangeNotifier {
     final int hopCount =
         (waypoints.where((t) => t >= 0 && t <= 28).length - 1).clamp(0, 10);
 
-    // Slightly snappier per-hop cadence on longer 4-5 tile moves so turns feel
-    // energetic and continuous while single hops remain crisp and readable.
+    // Bouncy, readable hop cadence so every step clearly arcs, zooms, and
+    // touches down on each tile (even in 2x Fast Mode).
     final int baseStepMs = hopCount <= 1
-        ? 210
-        : (hopCount == 2 ? 195 : (hopCount == 3 ? 185 : 175));
-    final int stepMs = isFastMode ? (baseStepMs * 0.54).round() : baseStepMs;
-    final int enterMs = isFastMode ? 50 : 95;
-    final int finishMs = isFastMode ? 360 : 640;
+        ? 320
+        : (hopCount == 2 ? 295 : (hopCount == 3 ? 280 : 265));
+    final int stepMs = isFastMode ? (baseStepMs * 0.62).round() : baseStepMs;
+    final int enterMs = isFastMode ? 85 : 140;
+    final int finishMs = isFastMode ? 520 : 880;
 
     return ActivePieceMove(
       moveId: ++_nextMoveId,

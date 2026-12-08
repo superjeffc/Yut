@@ -85,6 +85,7 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
     _controller = AnimationController(
       vsync: this,
       duration: Duration(milliseconds: widget.move.totalDurationMs),
+      animationBehavior: AnimationBehavior.preserve,
     );
     _controller.addListener(_onTick);
     _controller.addStatusListener(_onStatus);
@@ -191,9 +192,11 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
             double shadowStrength = 1.0;
             String spritePath = jumpFrames[0];
 
-            // Optional hop takeoff ripple state
-            Offset? takeoffRippleCenter;
-            double takeoffRippleProgress = 0.0;
+            // Optional hop takeoff / touchdown ripple & airborne motion trail
+            Offset? stepRingCenter;
+            double stepRingProgress = 0.0;
+            bool stepRingIsTouchdown = false;
+            final List<Offset> trailCenters = <Offset>[];
 
             // Optional finish celebration state
             bool inFinishPhase = false;
@@ -201,18 +204,22 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
             Offset? finishGateCenter;
 
             if (move.isEnteringFromOffBoard && elapsedMs < enterMs) {
-              // Stage 1: Crisp pop-in onto Start tile (0) before first hop
+              // Stage 1: Crisp bouncy pop-in onto Start tile (0) before first hop
               final double u = (elapsedMs / enterMs).clamp(0.0, 1.0);
               final double popScale =
-                  0.38 + 0.62 * Curves.easeOutBack.transform(u);
+                  0.30 + 0.70 * Curves.easeOutBack.transform(u);
               groundCenter = _tileCenter(0);
               scaleX = popScale;
               scaleY = popScale;
-              opacity = (u * 1.8).clamp(0.0, 1.0);
+              opacity = (u * 2.0).clamp(0.0, 1.0);
               shadowStrength = opacity;
               spritePath = jumpFrames[0];
+              stepRingCenter = groundCenter;
+              stepRingProgress = u;
+              stepRingIsTouchdown = true;
             } else if (hopCount > 0 && elapsedMs < finishStartMs) {
-              // Stage 2: Continuous 60fps parabolic hops tile-by-tile
+              // Stage 2: Continuous 60fps 2.5D parabolic hops with camera-zoom
+              // pop, glowing motion trail, and elastic touchdown beat on every tile
               final double hopElapsed = elapsedMs - enterMs;
               final int hopIdx =
                   (hopElapsed ~/ stepMs).clamp(0, hopCount - 1);
@@ -221,49 +228,82 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
 
               final Offset fromCenter = _tileCenter(boardWaypoints[hopIdx]);
               final Offset toCenter = _tileCenter(boardWaypoints[hopIdx + 1]);
-
-              // Smooth S-curve along board surface
-              final double easedT = Curves.easeInOutSine.transform(t);
-              groundCenter = Offset.lerp(fromCenter, toCenter, easedT)!;
-
-              // Parabolic jump lift
-              final double arc = sin(pi * t);
-              final double hopPeak =
-                  widget.tileSize * (move.isBackDo ? 0.24 : 0.35);
-              liftY = arc * hopPeak;
-
-              // Organic squash on takeoff/landing + subtle stretch at apex
-              if (t < 0.14) {
-                final double sq = 1.0 - (t / 0.14);
-                scaleX = 1.0 + 0.09 * sq;
-                scaleY = 1.0 - 0.09 * sq;
-              } else if (t > 0.86) {
-                final double sq = (t - 0.86) / 0.14;
-                final double bell = sin(pi * sq);
-                scaleX = 1.0 + 0.08 * bell;
-                scaleY = 1.0 - 0.08 * bell;
-              } else {
-                scaleX = 1.0 - 0.05 * arc;
-                scaleY = 1.0 + 0.08 * arc;
-              }
-
-              // Subtle forward lean into horizontal motion
               final double dx = toCenter.dx - fromCenter.dx;
-              if (dx.abs() > 1.0) {
-                rotation = dx.sign * 0.075 * arc;
-              }
+              final double dy = toCenter.dy - fromCenter.dy;
+              final bool isVerticalHop = dx.abs() <= 1.0 && dy.abs() > 1.0;
+              final double waddleSign = hopIdx.isEven ? 1.0 : -1.0;
 
-              // Sync the 3 real jump sprite frames directly to hop arc phase
-              if (t < 0.14 || t > 0.86) {
-                spritePath = jumpFrames[0]; // grounded / crouch
-              } else if (t < 0.30 || t > 0.70) {
-                spritePath = jumpFrames[1]; // takeoff / descent
+              const double airFraction = 0.78;
+              final double hopPeak =
+                  widget.tileSize * (move.isBackDo ? 0.40 : 0.62);
+
+              if (t < airFraction) {
+                // 2a: Airborne leap with 2.5D camera zoom + parabolic arc
+                final double a = (t / airFraction).clamp(0.0, 1.0);
+                final double easedA = Curves.easeInOutQuad.transform(a);
+                final double arc = sin(pi * a);
+
+                // Subtle lateral bounce curve on vertical moves so straight-up /
+                // straight-down edges arc visibly instead of sliding on a ruler
+                final double lateralOffset =
+                    isVerticalHop ? waddleSign * 4.0 * arc : 0.0;
+                groundCenter = Offset.lerp(fromCenter, toCenter, easedA)! +
+                    Offset(lateralOffset, 0.0);
+                liftY = arc * hopPeak;
+
+                // Unmistakable 2.5D zoom toward the top-down camera at hop apex
+                final double cameraZoom =
+                    1.0 + (move.isBackDo ? 0.18 : 0.28) * arc;
+                scaleX = cameraZoom * (1.0 - 0.06 * arc);
+                scaleY = cameraZoom * (1.0 + 0.10 * arc);
+
+                // Forward lean on horizontal/diagonal hops; lively waddle on vertical hops
+                rotation = isVerticalHop
+                    ? waddleSign * 0.10 * arc
+                    : (dx.abs() > 1.0 ? dx.sign * 0.11 * arc : 0.0);
+
+                // Sync real animal jump frames
+                spritePath = (a < 0.18 || a > 0.84)
+                    ? jumpFrames[1]
+                    : jumpFrames[2];
+
+                // Compute 3 soft trailing positions along the exact parabolic arc
+                for (int k = 1; k <= 3; k++) {
+                  final double pastA = a - k * 0.12;
+                  if (pastA > 0.02) {
+                    final double pastEased =
+                        Curves.easeInOutQuad.transform(pastA);
+                    final double pastArc = sin(pi * pastA);
+                    final double pastLat =
+                        isVerticalHop ? waddleSign * 4.0 * pastArc : 0.0;
+                    final Offset pastGround =
+                        Offset.lerp(fromCenter, toCenter, pastEased)! +
+                            Offset(pastLat, 0.0);
+                    trailCenters.add(
+                      Offset(pastGround.dx, pastGround.dy - pastArc * hopPeak),
+                    );
+                  }
+                }
+
+                stepRingCenter = fromCenter;
+                stepRingProgress = a;
+                stepRingIsTouchdown = false;
               } else {
-                spritePath = jumpFrames[2]; // full apex jump
-              }
+                // 2b: Crisp tactile touchdown & elastic squash on the tile
+                final double land =
+                    ((t - airFraction) / (1.0 - airFraction)).clamp(0.0, 1.0);
+                final double squash = sin(pi * land);
+                groundCenter = toCenter;
+                liftY = 0.0;
+                scaleX = 1.0 + 0.18 * squash;
+                scaleY = 1.0 - 0.17 * squash;
+                rotation = 0.0;
+                spritePath = jumpFrames[0];
 
-              takeoffRippleCenter = fromCenter;
-              takeoffRippleProgress = t;
+                stepRingCenter = toCenter;
+                stepRingProgress = land;
+                stepRingIsTouchdown = true;
+              }
             } else if (move.isFinishing) {
               // Stage 3: Celebratory straight-across Finish Gate sequence!
               inFinishPhase = true;
@@ -275,46 +315,65 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
               finishGateCenter = widget.finishGateRect?.center ??
                   (homeCenter + Offset(0, widget.tileSize * 0.95));
 
-              if (finishProgress < 0.40) {
-                // 3a: Joyful leap straight down through the Finish Gate
-                final double p = (finishProgress / 0.40).clamp(0.0, 1.0);
+              if (finishProgress < 0.36) {
+                // 3a: Big triumphant leap straight through the Finish Gate
+                final double p = (finishProgress / 0.36).clamp(0.0, 1.0);
                 final double easedP = Curves.easeOutCubic.transform(p);
+                final double arc = sin(pi * p);
                 groundCenter =
                     Offset.lerp(homeCenter, finishGateCenter, easedP)!;
-                liftY = sin(pi * p) * widget.tileSize * 0.44;
+                liftY = arc * widget.tileSize * 0.68;
 
-                if (p < 0.52) {
+                // Golden trail dots behind finish leap
+                for (int k = 1; k <= 3; k++) {
+                  final double pastP = p - k * 0.11;
+                  if (pastP > 0.02) {
+                    final Offset pg = Offset.lerp(
+                      homeCenter,
+                      finishGateCenter,
+                      Curves.easeOutCubic.transform(pastP),
+                    )!;
+                    trailCenters.add(
+                      Offset(pg.dx, pg.dy - sin(pi * pastP) * widget.tileSize * 0.68),
+                    );
+                  }
+                }
+
+                if (p < 0.50) {
                   spritePath = jumpFrames[2];
-                  final double s = 1.0 + 0.08 * sin(pi * p);
-                  scaleX = 1.0 - 0.04 * sin(pi * p);
-                  scaleY = s;
+                  final double zoom = 1.0 + 0.32 * arc;
+                  scaleX = zoom * 0.96;
+                  scaleY = zoom * 1.06;
                 } else {
                   // Transform into gold-medal victory sprite as we cross!
-                  final double popU = ((p - 0.52) / 0.48).clamp(0.0, 1.0);
+                  final double popU = ((p - 0.50) / 0.50).clamp(0.0, 1.0);
                   final double popScale =
-                      1.0 + 0.24 * Curves.easeOutBack.transform(popU);
+                      1.0 + 0.32 * Curves.easeOutBack.transform(popU);
                   spritePath = goalImagePath;
                   scaleX = popScale;
                   scaleY = popScale;
                 }
-              } else if (finishProgress < 0.72) {
-                // 3b: Proud medal hover & gentle cheer bounce at the Finish Gate
+              } else if (finishProgress < 0.74) {
+                // 3b: Proud medal double-cheer bounce right at the Finish Gate
                 final double p =
-                    ((finishProgress - 0.40) / 0.32).clamp(0.0, 1.0);
+                    ((finishProgress - 0.36) / 0.38).clamp(0.0, 1.0);
                 groundCenter = finishGateCenter;
-                liftY = sin(pi * p) * widget.tileSize * 0.14;
-                final double settle = 1.24 - 0.10 * Curves.easeInOutSine.transform(p);
+                final double bounce = sin(2.0 * pi * p).abs();
+                liftY = bounce * widget.tileSize * 0.22;
+                final double settle =
+                    1.30 - 0.12 * Curves.easeInOutSine.transform(p);
                 scaleX = settle;
                 scaleY = settle;
+                rotation = sin(2.0 * pi * p) * 0.08;
                 spritePath = goalImagePath;
               } else {
                 // 3c: Graceful golden sparkle ascend & dissolve in place
                 final double p =
-                    ((finishProgress - 0.72) / 0.28).clamp(0.0, 1.0);
+                    ((finishProgress - 0.74) / 0.26).clamp(0.0, 1.0);
                 final double easedP = Curves.easeInQuad.transform(p);
                 groundCenter = finishGateCenter;
-                liftY = widget.tileSize * 0.36 * easedP;
-                final double shrink = 1.14 - 0.62 * easedP;
+                liftY = widget.tileSize * 0.42 * easedP;
+                final double shrink = 1.18 - 0.66 * easedP;
                 scaleX = shrink;
                 scaleY = shrink;
                 opacity = (1.0 - easedP).clamp(0.0, 1.0);
@@ -332,7 +391,7 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
             final double pieceLeft = groundCenter.dx - pieceSize / 2.0;
             final double pieceTop = groundCenter.dy - pieceSize / 2.0 - liftY;
             final double normalizedLift =
-                (liftY / max(1.0, widget.tileSize * 0.44)).clamp(0.0, 1.0);
+                (liftY / max(1.0, widget.tileSize * 0.65)).clamp(0.0, 1.0);
 
             // Compute finish gate banner opacity during Stage 3
             double gateBannerOpacity = 0.0;
@@ -399,7 +458,7 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
                     ),
                   ),
 
-                // 2. Dynamic ground shadow, hop takeoff ripple, & golden starburst
+                // 2. Dynamic ground shadow, hop trail, tile step glow, & golden starburst
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _PieceMotionEffectsPainter(
@@ -408,8 +467,11 @@ class _PieceMoveOverlayState extends State<PieceMoveOverlay>
                       tileSize: widget.tileSize,
                       normalizedLift: normalizedLift,
                       shadowStrength: shadowStrength,
-                      takeoffRippleCenter: takeoffRippleCenter,
-                      takeoffRippleProgress: takeoffRippleProgress,
+                      stepRingCenter: stepRingCenter,
+                      stepRingProgress: stepRingProgress,
+                      stepRingIsTouchdown: stepRingIsTouchdown,
+                      trailCenters: trailCenters,
+                      isFinishTrail: inFinishPhase,
                       finishGateCenter: inFinishPhase ? finishGateCenter : null,
                       finishProgress: finishProgress,
                     ),
@@ -514,8 +576,11 @@ class _PieceMotionEffectsPainter extends CustomPainter {
   final double tileSize;
   final double normalizedLift;
   final double shadowStrength;
-  final Offset? takeoffRippleCenter;
-  final double takeoffRippleProgress;
+  final Offset? stepRingCenter;
+  final double stepRingProgress;
+  final bool stepRingIsTouchdown;
+  final List<Offset> trailCenters;
+  final bool isFinishTrail;
   final Offset? finishGateCenter;
   final double finishProgress;
 
@@ -525,34 +590,41 @@ class _PieceMotionEffectsPainter extends CustomPainter {
     required this.tileSize,
     required this.normalizedLift,
     required this.shadowStrength,
-    required this.takeoffRippleCenter,
-    required this.takeoffRippleProgress,
+    required this.stepRingCenter,
+    required this.stepRingProgress,
+    required this.stepRingIsTouchdown,
+    required this.trailCenters,
+    required this.isFinishTrail,
     required this.finishGateCenter,
     required this.finishProgress,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Subtle takeoff ripple on the tile just bounced off
-    if (takeoffRippleCenter != null &&
-        takeoffRippleProgress > 0.0 &&
-        takeoffRippleProgress < 0.85) {
-      final double u = (takeoffRippleProgress / 0.85).clamp(0.0, 1.0);
+    // 1. Tile step ring (subtle takeoff puff or crisp glowing touchdown ring)
+    if (stepRingCenter != null &&
+        stepRingProgress > 0.0 &&
+        stepRingProgress < 0.95) {
+      final double u = (stepRingProgress / 0.95).clamp(0.0, 1.0);
       final double eased = Curves.easeOutQuad.transform(u);
-      final double radius = tileSize * (0.20 + 0.34 * eased);
+      final double radius = tileSize *
+          (stepRingIsTouchdown ? (0.28 + 0.36 * eased) : (0.20 + 0.30 * eased));
+      final Color ringColor =
+          stepRingIsTouchdown ? const Color(0xFF80D8FF) : Colors.white;
       final paint = Paint()
-        ..color = Colors.white.withValues(alpha: (1.0 - eased) * 0.35)
+        ..color = ringColor.withValues(
+            alpha: (1.0 - eased) * (stepRingIsTouchdown ? 0.65 : 0.35))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0 * (1.0 - eased * 0.5);
-      canvas.drawCircle(takeoffRippleCenter!, radius, paint);
+        ..strokeWidth = (stepRingIsTouchdown ? 2.8 : 2.0) * (1.0 - eased * 0.45);
+      canvas.drawCircle(stepRingCenter!, radius, paint);
     }
 
-    // 2. Ground shadow beneath moving piece (shrinks & softens as piece rises)
+    // 2. Ground shadow beneath moving piece (visibly separates as piece leaps)
     if (shadowStrength > 0.02) {
-      final double shadowW = pieceSize * (0.64 - 0.24 * normalizedLift);
-      final double shadowH = pieceSize * (0.18 - 0.06 * normalizedLift);
+      final double shadowW = pieceSize * (0.72 - 0.30 * normalizedLift);
+      final double shadowH = pieceSize * (0.22 - 0.08 * normalizedLift);
       final double shadowAlpha =
-          ((0.30 - 0.16 * normalizedLift) * shadowStrength).clamp(0.0, 0.35);
+          ((0.36 - 0.18 * normalizedLift) * shadowStrength).clamp(0.0, 0.40);
       final shadowRect = Rect.fromCenter(
         center: Offset(groundCenter.dx, groundCenter.dy + pieceSize * 0.36),
         width: shadowW,
@@ -564,23 +636,38 @@ class _PieceMotionEffectsPainter extends CustomPainter {
       );
     }
 
-    // 3. Golden Finish Line halo + radiating starburst sparkles
-    if (finishGateCenter != null && finishProgress >= 0.22) {
-      final double burstU = ((finishProgress - 0.22) / 0.74).clamp(0.0, 1.0);
+    // 3. Soft airborne arc trail dots so every jump trajectory reads clearly
+    if (trailCenters.isNotEmpty) {
+      final Color trailColor =
+          isFinishTrail ? const Color(0xFFFFD740) : const Color(0xFF80D8FF);
+      for (int i = 0; i < trailCenters.length; i++) {
+        final double decay = (1.0 - (i + 1) / (trailCenters.length + 1));
+        final double dotR = max(2.2, tileSize * 0.095 * decay);
+        canvas.drawCircle(
+          trailCenters[i],
+          dotR,
+          Paint()..color = trailColor.withValues(alpha: 0.48 * decay),
+        );
+      }
+    }
+
+    // 4. Golden Finish Line halo + 12 radiating starburst sparkles
+    if (finishGateCenter != null && finishProgress >= 0.18) {
+      final double burstU = ((finishProgress - 0.18) / 0.78).clamp(0.0, 1.0);
       final double eased = Curves.easeOutCubic.transform(burstU);
       final double fade = (1.0 - burstU).clamp(0.0, 1.0);
 
       // Soft warm radial aura behind medal animal
-      final double auraAlpha = finishProgress < 0.72
-          ? (sin(pi * min(1.0, burstU * 1.15)) * 0.38).clamp(0.0, 0.38)
-          : fade * 0.35;
+      final double auraAlpha = finishProgress < 0.74
+          ? (sin(pi * min(1.0, burstU * 1.12)) * 0.45).clamp(0.0, 0.45)
+          : fade * 0.40;
       if (auraAlpha > 0.01) {
-        final auraRadius = tileSize * (0.55 + 0.35 * eased);
+        final auraRadius = tileSize * (0.65 + 0.42 * eased);
         final auraPaint = Paint()
           ..shader = RadialGradient(
             colors: [
               const Color(0xFFFFE57F).withValues(alpha: auraAlpha),
-              const Color(0xFFFFD740).withValues(alpha: auraAlpha * 0.35),
+              const Color(0xFFFFD740).withValues(alpha: auraAlpha * 0.38),
               const Color(0xFFFFD740).withValues(alpha: 0.0),
             ],
           ).createShader(
@@ -591,17 +678,17 @@ class _PieceMotionEffectsPainter extends CustomPainter {
 
       // Expanding golden celebration ring
       final ringPaint = Paint()
-        ..color = const Color(0xFFFFD740).withValues(alpha: fade * 0.75)
+        ..color = const Color(0xFFFFD740).withValues(alpha: fade * 0.85)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = max(1.0, 3.0 * fade);
+        ..strokeWidth = max(1.0, 3.4 * fade);
       canvas.drawCircle(
         finishGateCenter!,
-        tileSize * (0.28 + 0.92 * eased),
+        tileSize * (0.30 + 1.05 * eased),
         ringPaint,
       );
 
-      // 10 crisp radiating 4-point sparkles
-      const int sparkleCount = 10;
+      // 12 crisp radiating 4-point sparkles
+      const int sparkleCount = 12;
       const List<Color> sparkleColors = [
         Color(0xFFFFD740),
         Color(0xFFFFFFFF),
@@ -612,15 +699,15 @@ class _PieceMotionEffectsPainter extends CustomPainter {
       for (int i = 0; i < sparkleCount; i++) {
         final double angle =
             (i * 2.0 * pi / sparkleCount) - pi / 2.0 + (i.isEven ? 0.1 : -0.1);
-        final double speedMul = i.isEven ? 1.05 : 0.78;
-        final double dist = tileSize * (0.18 + 1.02 * eased * speedMul);
+        final double speedMul = i.isEven ? 1.12 : 0.82;
+        final double dist = tileSize * (0.22 + 1.15 * eased * speedMul);
         final Offset pos = finishGateCenter! +
-            Offset(cos(angle) * dist, sin(angle) * dist - burstU * 10.0);
+            Offset(cos(angle) * dist, sin(angle) * dist - burstU * 12.0);
         final double starSize =
-            (i.isEven ? 6.5 : 4.5) * (0.55 + 0.45 * sin(pi * burstU));
+            (i.isEven ? 7.5 : 5.0) * (0.55 + 0.45 * sin(pi * burstU));
         final paint = Paint()
           ..color =
-              sparkleColors[i % sparkleColors.length].withValues(alpha: fade * 0.95);
+              sparkleColors[i % sparkleColors.length].withValues(alpha: fade * 0.96);
         _drawFourPointStar(canvas, pos, starSize, angle * 0.5, paint);
       }
     }
@@ -689,6 +776,7 @@ class _LandingEffectOverlayState extends State<LandingEffectOverlay>
             ? 420
             : (widget.effect.isStack ? 380 : 280),
       ),
+      animationBehavior: AnimationBehavior.preserve,
     )..forward();
   }
 

@@ -380,8 +380,8 @@ void main() {
       expect(controller.activeMove, isNotNull);
       expect(controller.activeMove!.waypoints, [11, 12, 13, 14, 15, 16]);
 
-      // Advance smoothly through multiple frames until animation completes
-      for (int i = 0; i < 12; i++) {
+      // Advance smoothly through multiple frames until animation completes (5 hops * 265ms = 1325ms)
+      for (int i = 0; i < 16; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       await moveFuture;
@@ -435,10 +435,10 @@ void main() {
         expect(controller.activeMove!.isFinishing, isTrue);
         expect(controller.activeMove!.waypoints, [18, 19, 0, 32]);
 
-        // Advance into the finish gate celebration phase (2 hops ~390ms + ~300ms into finish)
-        await tester.pump(const Duration(milliseconds: 200));
-        await tester.pump(const Duration(milliseconds: 200));
-        await tester.pump(const Duration(milliseconds: 260));
+        // Advance into the finish gate celebration phase (2 hops ~590ms + ~320ms into finish)
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 320));
 
         // Goal celebration badge must be visible and cleanly inside viewport bounds
         expect(find.text("+2 GOAL!"), findsOneWidget);
@@ -449,7 +449,7 @@ void main() {
         expect(badgeRect.bottom, lessThanOrEqualTo(vp.height));
 
         // Advance to completion
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
         await moveFuture;
@@ -500,11 +500,11 @@ void main() {
       expect(controller.activeMove!.waypoints, [0, 32]);
       expect(controller.activeMove!.hopCount, 0);
 
-      // Advance into finish gate celebration phase
-      await tester.pump(const Duration(milliseconds: 260));
+      // Advance into finish gate celebration phase (880ms total)
+      await tester.pump(const Duration(milliseconds: 320));
       expect(find.text("+1 GOAL!"), findsOneWidget);
 
-      for (int i = 0; i < 6; i++) {
+      for (int i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       await moveFuture;

@@ -11,9 +11,5 @@
       }
     }
   }
-  _flutter.loader.load({
-    serviceWorkerSettings: {
-      serviceWorkerVersion: ver
-    }
-  });
+  _flutter.loader.load({});
 })();
