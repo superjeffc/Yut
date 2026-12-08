@@ -27,6 +27,77 @@ class MovePreviewInfo {
   });
 }
 
+/// Immutable description of a piece move being animated continuously at 60fps
+/// by [PieceMoveOverlay].
+class ActivePieceMove {
+  final int moveId;
+  final int playerIndex;
+  final int pieceIndex;
+  final int stackValue;
+  final List<int> waypoints;
+  final bool isEnteringFromOffBoard;
+  final bool isFinishing;
+  final bool isBackDo;
+  final bool isCapture;
+  final bool isStack;
+  final int enterDurationMs;
+  final int stepDurationMs;
+  final int finishDurationMs;
+
+  /// Set to true by the visual animation host once it plays the finish fanfare
+  /// mid-crossing so [GameController] does not double-play it on completion.
+  bool finishSfxPlayed = false;
+
+  ActivePieceMove({
+    required this.moveId,
+    required this.playerIndex,
+    required this.pieceIndex,
+    required this.stackValue,
+    required this.waypoints,
+    required this.isEnteringFromOffBoard,
+    required this.isFinishing,
+    required this.isBackDo,
+    required this.isCapture,
+    required this.isStack,
+    required this.enterDurationMs,
+    required this.stepDurationMs,
+    required this.finishDurationMs,
+  });
+
+  /// All on-board tile waypoints (excludes sentinel 32).
+  List<int> get boardWaypoints =>
+      waypoints.where((t) => t >= 0 && t <= 28).toList(growable: false);
+
+  /// Number of tile-to-tile hops along the board.
+  int get hopCount {
+    final count = boardWaypoints.length - 1;
+    return count > 0 ? count : 0;
+  }
+
+  int get totalDurationMs {
+    final enterMs = isEnteringFromOffBoard ? enterDurationMs : 0;
+    final hopMs = hopCount * stepDurationMs;
+    final finMs = isFinishing ? finishDurationMs : 0;
+    final total = enterMs + hopMs + finMs;
+    return total > 0 ? total : stepDurationMs;
+  }
+}
+
+/// Non-blocking visual burst played on a board tile right when a piece lands.
+class LandingEffect {
+  final int id;
+  final int tileIndex;
+  final bool isCapture;
+  final bool isStack;
+
+  const LandingEffect({
+    required this.id,
+    required this.tileIndex,
+    required this.isCapture,
+    required this.isStack,
+  });
+}
+
 class _GameSnapshot {
   final int turn;
   final List<int> rollArray;
@@ -75,6 +146,13 @@ class GameController extends ChangeNotifier {
   int? selectedRollSlotIndex; // Optional filter when tapping a roll slot
   int? animatingPieceIndex;
   int? animatingPlayerIndex;
+  ActivePieceMove? activeMove;
+  LandingEffect? activeLandingEffect;
+  int _nextMoveId = 0;
+  int _nextLandingEffectId = 0;
+  int _animationHostCount = 0;
+  Completer<void>? _moveAnimCompleter;
+
   List<List<int>> currentMoveSet = [];
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
@@ -178,8 +256,116 @@ class GameController extends ChangeNotifier {
     if (_rollSkipCompleter == c) _rollSkipCompleter = null;
   }
 
+  void attachAnimationHost() {
+    _animationHostCount++;
+  }
+
+  void detachAnimationHost() {
+    if (_animationHostCount > 0) {
+      _animationHostCount--;
+    }
+    if (_animationHostCount == 0 &&
+        _moveAnimCompleter != null &&
+        !_moveAnimCompleter!.isCompleted) {
+      _moveAnimCompleter!.complete();
+    }
+  }
+
+  void completeActiveMoveAnimation(int moveId) {
+    if (activeMove?.moveId == moveId &&
+        _moveAnimCompleter != null &&
+        !_moveAnimCompleter!.isCompleted) {
+      _moveAnimCompleter!.complete();
+    }
+  }
+
+  void _cancelActiveMoveAnimation() {
+    activeMove = null;
+    activeLandingEffect = null;
+    if (_moveAnimCompleter != null && !_moveAnimCompleter!.isCompleted) {
+      _moveAnimCompleter!.complete();
+    }
+    _moveAnimCompleter = null;
+  }
+
+  ActivePieceMove _buildActiveMove({
+    required int playerIndex,
+    required int pieceIndex,
+    required int stackValue,
+    required int startLocation,
+    required int dest,
+    required int rollUsed,
+    required bool isCapture,
+    required bool isStack,
+  }) {
+    final waypoints = calculateMoveWaypoints(startLocation, dest, rollUsed);
+    final bool isEntering = startLocation == -1;
+    final bool isFinishing = dest == 32;
+    final int hopCount =
+        (waypoints.where((t) => t >= 0 && t <= 28).length - 1).clamp(0, 10);
+
+    // Slightly snappier per-hop cadence on longer 4-5 tile moves so turns feel
+    // energetic and continuous while single hops remain crisp and readable.
+    final int baseStepMs = hopCount <= 1
+        ? 210
+        : (hopCount == 2 ? 195 : (hopCount == 3 ? 185 : 175));
+    final int stepMs = isFastMode ? (baseStepMs * 0.54).round() : baseStepMs;
+    final int enterMs = isFastMode ? 50 : 95;
+    final int finishMs = isFastMode ? 360 : 640;
+
+    return ActivePieceMove(
+      moveId: ++_nextMoveId,
+      playerIndex: playerIndex,
+      pieceIndex: pieceIndex,
+      stackValue: stackValue,
+      waypoints: waypoints,
+      isEnteringFromOffBoard: isEntering,
+      isFinishing: isFinishing,
+      isBackDo: rollUsed == -1,
+      isCapture: isCapture,
+      isStack: isStack,
+      enterDurationMs: enterMs,
+      stepDurationMs: stepMs,
+      finishDurationMs: finishMs,
+    );
+  }
+
+  Future<void> _runMoveAnimation(ActivePieceMove move, int token) async {
+    activeMove = move;
+    final completer = Completer<void>();
+    _moveAnimCompleter = completer;
+    notifyListeners();
+
+    if (_animationHostCount <= 0) {
+      // Headless / unit-test fallback (no GameScreen mounted).
+      await Future.delayed(Duration(milliseconds: isFastMode ? 10 : 25));
+      if (!completer.isCompleted) completer.complete();
+    } else {
+      // Safety timeout only in case the visual widget is unexpectedly torn down.
+      final safetyTimer = Timer(
+        Duration(milliseconds: move.totalDurationMs + 1200),
+        () {
+          if (!completer.isCompleted) completer.complete();
+        },
+      );
+      try {
+        await completer.future;
+      } finally {
+        safetyTimer.cancel();
+      }
+    }
+
+    if (_moveAnimCompleter == completer) {
+      _moveAnimCompleter = null;
+    }
+    if (token == _sessionToken && activeMove?.moveId == move.moveId) {
+      activeMove = null;
+    }
+  }
+
   void resetGame({int startingTurn = 0}) {
     _sessionToken++;
+    _cancelActiveMoveAnimation();
     isGameOver = false;
     winnerIndex = null;
     lastAwardedCoins = 0;
@@ -721,11 +907,7 @@ class GameController extends ChangeNotifier {
                 );
         final bool isShortcut = dest == 5 || dest == 10 || dest == 22;
         final bool isFinish = dest == 32;
-        final pathChars = board.calculatePath(piece.location, dest, rollUsed);
-        final pathTiles = [
-          if (piece.location != -1) piece.location,
-          ...calculateIntermediateTiles(piece.location, dest, pathChars),
-        ];
+        final pathTiles = calculateMoveWaypoints(piece.location, dest, rollUsed);
 
         movePreviews[dest] = MovePreviewInfo(
           dest: dest,
@@ -798,24 +980,31 @@ class GameController extends ChangeNotifier {
 
     currentMoveSet.clear();
     isMoveInProgress = true;
-    statusText = "Moving...";
+    statusText = dest == 32 ? "Heading Home!" : "Moving...";
     tipsText = "";
-    notifyListeners();
 
-    List<String> pathChars =
-        board.calculatePath(startLocation, dest, rollUsed);
-    List<int> tilePath =
-        calculateIntermediateTiles(startLocation, dest, pathChars);
+    final bool willStack = dest != 32 &&
+        dest != -1 &&
+        players[turn].pieces.asMap().entries.any(
+              (e) => e.key != startPieceIndex && e.value.location == dest,
+            );
+    final bool willCapture = dest != 32 &&
+        dest != -1 &&
+        players[oppTurn].pieces.any((p) => p.location == dest);
 
-    for (int i = 0; i < tilePath.length; i++) {
-      piece.location = tilePath[i];
-      SoundService.instance.play("hop");
-      notifyListeners();
-      if (i < tilePath.length - 1) {
-        await Future.delayed(Duration(milliseconds: _scaledMs(160)));
-        if (token != _sessionToken) return;
-      }
-    }
+    final activeMoveSpec = _buildActiveMove(
+      playerIndex: turn,
+      pieceIndex: startPieceIndex,
+      stackValue: piece.value,
+      startLocation: startLocation,
+      dest: dest,
+      rollUsed: rollUsed,
+      isCapture: willCapture,
+      isStack: willStack,
+    );
+
+    await _runMoveAnimation(activeMoveSpec, token);
+    if (token != _sessionToken) return;
 
     piece.location = dest;
     board.removeRoll(rollUsed);
@@ -850,11 +1039,21 @@ class GameController extends ChangeNotifier {
     if (dest == 32) {
       players[turn].score += piece.value;
       piece.location = 32;
-      SoundService.instance.play("finish", haptic: true, heavyHaptic: true);
-    } else if (isCapture) {
-      SoundService.instance.play("capture", haptic: true, heavyHaptic: true);
-    } else if (isStack) {
-      SoundService.instance.play("stack", haptic: true);
+      if (!activeMoveSpec.finishSfxPlayed) {
+        SoundService.instance.play("finish", haptic: true, heavyHaptic: true);
+      }
+    } else {
+      activeLandingEffect = LandingEffect(
+        id: ++_nextLandingEffectId,
+        tileIndex: dest,
+        isCapture: isCapture,
+        isStack: isStack,
+      );
+      if (isCapture) {
+        SoundService.instance.play("capture", haptic: true, heavyHaptic: true);
+      } else if (isStack) {
+        SoundService.instance.play("stack", haptic: true);
+      }
     }
 
     if (isCapture && (!isComputerPlaying || turn == 0) && (!isMultiplayer || wasMyTurn)) {
@@ -1110,21 +1309,45 @@ class GameController extends ChangeNotifier {
   // ============================================================================
   // PATH CALCULATION
   // ============================================================================
+
+  /// Returns the complete ordered list of board tiles for a move, including the
+  /// starting tile (tile 0 when entering from off-board) and ending with [dest]
+  /// (with 32 appearing at most once at the end when finishing).
+  List<int> calculateMoveWaypoints(int start, int dest, int rollUsed) {
+    final pathChars = board.calculatePath(start, dest, rollUsed);
+    final intermediate = calculateIntermediateTiles(start, dest, pathChars);
+    final int originTile = start == -1 ? 0 : start;
+    final List<int> waypoints = [originTile];
+    for (final tile in intermediate) {
+      if (waypoints.last != tile) {
+        waypoints.add(tile);
+      }
+    }
+    return waypoints;
+  }
+
   List<int> calculateIntermediateTiles(
     int start,
     int dest,
     List<String> pathChars,
   ) {
-    List<int> path = [];
+    final List<int> path = [];
     int current = start;
 
-    for (String dir in pathChars) {
+    for (final String dir in pathChars) {
       if (dir == 'F') {
+        if (path.isEmpty || path.last != dest) {
+          path.add(dest);
+        }
         current = dest;
+        break;
       } else {
-        current = getNextTileInDirection(current, dir);
+        final next = getNextTileInDirection(current, dir);
+        if (next != current) {
+          current = next;
+          path.add(current);
+        }
       }
-      path.add(current);
     }
 
     if (path.isEmpty || path.last != dest) {
@@ -1138,28 +1361,34 @@ class GameController extends ChangeNotifier {
 
     switch (dir) {
       case 'U':
+        // Forward along right edge: 0 -> 1 -> 2 -> 3 -> 4 -> 5
         if (current >= 0 && current < 5) return current + 1;
-        if (current >= 10 && current < 15) return current - 1;
+        // Backward (Back-Do) along left edge: 15 -> 14 -> 13 -> 12 -> 11 -> 10
+        if (current > 10 && current <= 15) return current - 1;
         break;
       case 'D':
-        if (current >= 5 && current < 10) return current + 1;
-        if (current >= 15 && current < 20) return current - 1;
+        // Forward along left edge: 10 -> 11 -> 12 -> 13 -> 14 -> 15
+        if (current >= 10 && current < 15) return current + 1;
+        // Backward (Back-Do) along right edge: 5 -> 4 -> 3 -> 2 -> 1 -> 0
+        if (current > 0 && current <= 5) return current - 1;
         break;
       case 'L':
+        // Forward along top edge: 5 -> 6 -> 7 -> 8 -> 9 -> 10
         if (current >= 5 && current < 10) return current + 1;
-        if (current == 20) return 5;
-        if (current == 21) return 20;
-        if (current == 22) return 21;
+        // Backward (Back-Do) along bottom edge: 0 -> 19 -> 18 -> 17 -> 16 -> 15
+        if (current == 0) return 19;
+        if (current > 15 && current <= 19) return current - 1;
         break;
       case 'R':
+        // Forward along bottom edge: 15 -> 16 -> 17 -> 18 -> 19 -> 0
         if (current >= 15 && current < 20) {
           return (current + 1 == 20) ? 0 : current + 1;
         }
-        if (current == 23) return 27;
-        if (current == 24) return 23;
+        // Backward (Back-Do) along top edge: 10 -> 9 -> 8 -> 7 -> 6 -> 5
+        if (current > 5 && current <= 10) return current - 1;
         break;
       case 'A':
-        if (current == 0) return 28;
+        // Backward (Back-Do) along top-right <-> bottom-left diagonal
         if (current == 15) return 24;
         if (current == 24) return 23;
         if (current == 23) return 22;
@@ -1168,6 +1397,7 @@ class GameController extends ChangeNotifier {
         if (current == 20) return 5;
         break;
       case 'B':
+        // Forward along top-left <-> bottom-right diagonal
         if (current == 10) return 25;
         if (current == 25) return 26;
         if (current == 26) return 22;
@@ -1176,6 +1406,7 @@ class GameController extends ChangeNotifier {
         if (current == 28) return 0;
         break;
       case 'C':
+        // Forward along top-right <-> bottom-left diagonal
         if (current == 5) return 20;
         if (current == 20) return 21;
         if (current == 21) return 22;
@@ -1184,6 +1415,7 @@ class GameController extends ChangeNotifier {
         if (current == 24) return 15;
         break;
       case 'E':
+        // Backward (Back-Do) along top-left <-> bottom-right diagonal
         if (current == 0) return 28;
         if (current == 28) return 27;
         if (current == 27) return 22;
@@ -1293,32 +1525,50 @@ class GameController extends ChangeNotifier {
     if (pieceIdx < 0 || pieceIdx >= 4 || toLoc == -1) return;
 
     final int token = _sessionToken;
+    final bool isCapture = lastMove["isCapture"] == true;
+    final bool isStack = lastMove["isStack"] == true;
+    final int stackVal = players[movePlayer].pieces[pieceIdx].value;
+
     isMoveInProgress = true;
     animatingPlayerIndex = movePlayer;
     animatingPieceIndex = pieceIdx;
-    statusText = "${movePlayer == 0 ? p1Name : p2Name} is moving...";
+    statusText = toLoc == 32
+        ? "${movePlayer == 0 ? p1Name : p2Name} scored!"
+        : "${movePlayer == 0 ? p1Name : p2Name} is moving...";
     tipsText = "";
-    notifyListeners();
 
-    final pathChars = board.calculatePath(fromLoc, toLoc, rollUsedVal);
-    final tilePath = calculateIntermediateTiles(fromLoc, toLoc, pathChars);
+    final activeMoveSpec = _buildActiveMove(
+      playerIndex: movePlayer,
+      pieceIndex: pieceIdx,
+      stackValue: stackVal,
+      startLocation: fromLoc,
+      dest: toLoc,
+      rollUsed: rollUsedVal,
+      isCapture: isCapture,
+      isStack: isStack,
+    );
 
-    for (int i = 0; i < tilePath.length; i++) {
-      players[movePlayer].pieces[pieceIdx].location = tilePath[i];
-      SoundService.instance.play("hop");
-      notifyListeners();
-      if (i < tilePath.length - 1) {
-        await Future.delayed(Duration(milliseconds: _scaledMs(160)));
-        if (token != _sessionToken) return;
-      }
-    }
+    await _runMoveAnimation(activeMoveSpec, token);
+    if (token != _sessionToken) return;
+
+    players[movePlayer].pieces[pieceIdx].location = toLoc;
 
     if (toLoc == 32) {
-      SoundService.instance.play("finish", haptic: true);
-    } else if (lastMove["isCapture"] == true) {
-      SoundService.instance.play("capture", haptic: true);
-    } else if (lastMove["isStack"] == true) {
-      SoundService.instance.play("stack");
+      if (!activeMoveSpec.finishSfxPlayed) {
+        SoundService.instance.play("finish", haptic: true);
+      }
+    } else {
+      activeLandingEffect = LandingEffect(
+        id: ++_nextLandingEffectId,
+        tileIndex: toLoc,
+        isCapture: isCapture,
+        isStack: isStack,
+      );
+      if (isCapture) {
+        SoundService.instance.play("capture", haptic: true);
+      } else if (isStack) {
+        SoundService.instance.play("stack");
+      }
     }
 
     isMoveInProgress = false;
@@ -1458,6 +1708,7 @@ class GameController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelActiveMoveAnimation();
     _p1EmoteTimer?.cancel();
     _p2EmoteTimer?.cancel();
     super.dispose();

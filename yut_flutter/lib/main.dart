@@ -19,6 +19,7 @@ import 'widgets/match_found_banner.dart';
 import 'widgets/move_path_painter.dart';
 import 'widgets/multiplayer_hub_dialog.dart';
 import 'widgets/offline_setup_dialog.dart';
+import 'widgets/piece_move_overlay.dart';
 import 'widgets/profile_quests_dialog.dart';
 import 'widgets/snow_overlay.dart';
 import 'widgets/sticks_roll_overlay.dart';
@@ -1734,6 +1735,39 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   bool _isRefreshingAsync = false;
 
   GameController? _controllerRef;
+  String _precachedAvatarsKey = "";
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = Provider.of<GameController>(context, listen: false);
+    if (_controllerRef != controller) {
+      _controllerRef?.detachAnimationHost();
+      _controllerRef = controller;
+      controller.attachAnimationHost();
+    }
+    _precacheBoardSprites(Shop.instance.getSelectedAnimals());
+  }
+
+  void _precacheBoardSprites(List<String> selectedAvatars) {
+    final key = selectedAvatars.join("|");
+    if (key == _precachedAvatarsKey || !mounted) return;
+    _precachedAvatarsKey = key;
+    final shop = Shop.instance;
+    final paths = <String>{
+      "assets/images/finish1.png",
+      "assets/images/finish2.png",
+    };
+    for (final animal in selectedAvatars) {
+      paths.add(shop.getGoalImagePath(animal));
+      for (int stack = 1; stack <= 4; stack++) {
+        paths.addAll(shop.getJumpFrames(animal, stack));
+      }
+    }
+    for (final path in paths) {
+      precacheImage(AssetImage(path), context).catchError((_) {});
+    }
+  }
 
   @override
   void initState() {
@@ -1741,7 +1775,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     _blinkTimer = Timer.periodic(const Duration(milliseconds: 580), (_) {
-      if (mounted) {
+      if (mounted && (_controllerRef?.highlightedTiles.isNotEmpty ?? false)) {
         setState(() => _isBlinking = !_isBlinking);
       }
     });
@@ -1755,6 +1789,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final controller = Provider.of<GameController>(context, listen: false);
       _controllerRef = controller;
 
@@ -1787,8 +1822,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _autoReconnectTimer?.cancel();
     _gameChannel?.sink.close();
 
-    // Restore saved offline avatar selection after multiplayer / async / bot backfill
+    // Detach animation host & restore saved offline avatar selection
     final c = _controllerRef;
+    c?.detachAnimationHost();
     if (c != null && (c.isMultiplayer || c.isAsyncMatch || c.isOnlineBotBackfill)) {
       Shop.instance.resetSelection();
     }
@@ -1935,6 +1971,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 final offsets =
                     _calculateTileOffsets(width, boardSize, centerY);
                 final selectedAvatars = shop.getSelectedAnimals();
+                final finishGateRect = calculateFinishGateRect(
+                  tileOffsets: offsets,
+                  tileSize: tileSize,
+                  width: width,
+                  height: height,
+                  bottomReserve: bottomReserve,
+                );
 
                 bool isRollButtonVisible =
                     (controller.board.rollEmpty() ||
@@ -1994,6 +2037,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                               tileOffsets: offsets,
                               previews: controller.movePreviews,
                               tileSize: tileSize,
+                              finishTargetCenter: finishGateRect?.center,
                             ),
                           ),
                         ),
@@ -2082,58 +2126,45 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       );
                     }),
 
-                    // 5. Finish Overlay Trigger (clamped strictly above bottom HUD!)
+                    // 5. Finish Overlay Trigger (centered straight below Start tile 0, clamped above bottom HUD!)
                     if (controller.highlightedTiles.contains(32) &&
-                        offsets.containsKey(0))
-                      Builder(
-                        builder: (_) {
-                          final double finishW = min(tileSize * 2.0, 108.0);
-                          final double finishH = min(tileSize * 0.85, 42.0);
-                          final double idealTop =
-                              offsets[0]!.dy + tileSize + 4.0;
-                          final double maxTop =
-                              height - bottomReserve - finishH - 2.0;
-                          final double clampedTop = min(idealTop, maxTop);
-                          final double clampedLeft = min(
-                            max(8.0, offsets[0]!.dx + tileSize - finishW),
-                            width - finishW - 8.0,
-                          );
-                          return Positioned(
-                            left: clampedLeft,
-                            top: clampedTop,
-                            width: finishW,
-                            height: finishH,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () {
-                                if (!controller.isLocalHumanTurn) return;
-                                controller.makeMove(32);
-                              },
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                alignment: Alignment.center,
-                                children: [
-                                  Image.asset(
-                                    _isBlinking
-                                        ? "assets/images/finish2.png"
-                                        : "assets/images/finish1.png",
-                                    fit: BoxFit.contain,
-                                  ),
-                                  if (controller.movePreviews[32] != null)
-                                    Positioned(
-                                      top: -9,
-                                      child: _buildTileBadge(
-                                          controller.movePreviews[32]!),
-                                    ),
-                                ],
+                        finishGateRect != null)
+                      Positioned(
+                        left: finishGateRect.left,
+                        top: finishGateRect.top,
+                        width: finishGateRect.width,
+                        height: finishGateRect.height,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            if (!controller.isLocalHumanTurn) return;
+                            controller.makeMove(32);
+                          },
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            alignment: Alignment.center,
+                            children: [
+                              Image.asset(
+                                _isBlinking
+                                    ? "assets/images/finish2.png"
+                                    : "assets/images/finish1.png",
+                                fit: BoxFit.contain,
+                                gaplessPlayback: true,
                               ),
-                            ),
-                          );
-                        },
+                              if (controller.movePreviews[32] != null)
+                                Positioned(
+                                  top: -9,
+                                  child: _buildTileBadge(
+                                      controller.movePreviews[32]!),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
 
-                    // 6. Active Pieces on the Board
+                    // 6. Stationary Pieces on the Board (active moving piece is rendered at 60fps by PieceMoveOverlay)
                     ...() {
+                      final activeMove = controller.activeMove;
                       final List<Map<String, int>> renderList = [];
                       for (int pIdx = 0; pIdx < 2; pIdx++) {
                         for (int pieceIdx = 0; pieceIdx < 4; pieceIdx++) {
@@ -2171,6 +2202,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                           return const SizedBox();
                         }
 
+                        // Hide piece currently animated smoothly by PieceMoveOverlay
+                        if (activeMove != null &&
+                            activeMove.playerIndex == pIdx &&
+                            activeMove.pieceIndex == pieceIdx) {
+                          return const SizedBox();
+                        }
+
                         final offset = offsets[piece.location] ?? Offset.zero;
                         bool hasValidRollForPiece =
                             controller.board.getNonZeroRollCount() > 0;
@@ -2185,10 +2223,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         bool isSelected = controller.turn == pIdx &&
                             controller.selectedPieceIndex == pieceIdx;
 
-                        return AnimatedPositioned(
+                        return Positioned(
                           key: ValueKey("piece_${pIdx}_$pieceIdx"),
-                          duration: Duration(
-                              milliseconds: controller.isFastMode ? 100 : 165),
                           left: offset.dx + 2,
                           top: offset.dy + 2,
                           width: tileSize - 4,
@@ -2229,6 +2265,43 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         );
                       }).toList();
                     }(),
+
+                    // 6b. Non-blocking Tile Landing / Stack / Capture Ripple Burst
+                    if (controller.activeLandingEffect != null &&
+                        offsets.containsKey(
+                            controller.activeLandingEffect!.tileIndex))
+                      Positioned.fill(
+                        child: LandingEffectOverlay(
+                          key: ValueKey(
+                              "landing_${controller.activeLandingEffect!.id}"),
+                          effect: controller.activeLandingEffect!,
+                          tileCenter: offsets[
+                                  controller.activeLandingEffect!.tileIndex]! +
+                              Offset(tileSize / 2.0, tileSize / 2.0),
+                          tileSize: tileSize,
+                        ),
+                      ),
+
+                    // 6c. 60fps Continuous Hop & Celebratory Finish Overlay
+                    if (controller.activeMove != null)
+                      Positioned.fill(
+                        child: Builder(
+                          builder: (_) {
+                            final activeMove = controller.activeMove!;
+                            return PieceMoveOverlay(
+                              key: ValueKey("active_move_${activeMove.moveId}"),
+                              move: activeMove,
+                              animal: selectedAvatars[activeMove.playerIndex],
+                              tileOffsets: offsets,
+                              tileSize: tileSize,
+                              viewportWidth: width,
+                              finishGateRect: finishGateRect,
+                              onComplete: () => controller
+                                  .completeActiveMoveAnimation(activeMove.moveId),
+                            );
+                          },
+                        ),
+                      ),
 
                     // 7. Top Player Stat Bars (Vertically centered & clean 2-row mobile layout!)
                     Positioned(
@@ -3261,7 +3334,17 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final scoreAndPieces = <Widget>[
       ...List.generate(
         score,
-        (_) => Icon(Icons.star, color: Colors.amber, size: starSize),
+        (idx) => TweenAnimationBuilder<double>(
+          key: ValueKey("score_star_${isLeft}_$idx"),
+          tween: Tween<double>(begin: 0.25, end: 1.0),
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.elasticOut,
+          builder: (context, scale, child) => Transform.scale(
+            scale: scale,
+            child: child,
+          ),
+          child: Icon(Icons.star, color: Colors.amber, size: starSize),
+        ),
       ),
       ...List.generate(
         remaining,
@@ -4100,6 +4183,7 @@ class _AnimatedPieceState extends State<AnimatedPiece> {
       width: widget.size,
       height: widget.size,
       fit: BoxFit.contain,
+      gaplessPlayback: true,
     );
   }
 }

@@ -6,11 +6,13 @@ class MovePathPreviewPainter extends CustomPainter {
   final Map<int, Offset> tileOffsets;
   final Map<int, MovePreviewInfo> previews;
   final double tileSize;
+  final Offset? finishTargetCenter;
 
   const MovePathPreviewPainter({
     required this.tileOffsets,
     required this.previews,
     required this.tileSize,
+    this.finishTargetCenter,
   });
 
   @override
@@ -34,22 +36,39 @@ class MovePathPreviewPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
 
+      final dotPaint = Paint()
+        ..color = lineColor.withValues(alpha: 0.9)
+        ..style = PaintingStyle.fill;
+
       for (int i = 0; i < preview.pathTiles.length - 1; i++) {
         final aIdx = preview.pathTiles[i];
         final bIdx = preview.pathTiles[i + 1];
         final aOff = tileOffsets[aIdx];
-        Offset? bOff = tileOffsets[bIdx];
+        if (aOff == null) continue;
 
-        // If heading to finish (32), point below Start tile (0)
-        if (bIdx == 32 && tileOffsets.containsKey(0)) {
-          bOff = tileOffsets[0]! + Offset(0, tileSize * 1.15);
+        final Offset start = aOff + Offset(tileSize / 2, tileSize / 2);
+        Offset? end;
+
+        if (bIdx == 32) {
+          if (finishTargetCenter != null) {
+            end = finishTargetCenter;
+          } else if (tileOffsets.containsKey(0)) {
+            end = tileOffsets[0]! + Offset(tileSize / 2, tileSize * 1.55);
+          }
+        } else {
+          final bOff = tileOffsets[bIdx];
+          if (bOff != null) {
+            end = bOff + Offset(tileSize / 2, tileSize / 2);
+          }
         }
 
-        if (aOff == null || bOff == null) continue;
-
-        final start = aOff + Offset(tileSize / 2, tileSize / 2);
-        final end = bOff + Offset(tileSize / 2, tileSize / 2);
+        if (end == null) continue;
         _drawDashedLine(canvas, start, end, paint);
+
+        // Draw subtle waypoint bead on intermediate tiles for crisp route clarity
+        if (i > 0) {
+          canvas.drawCircle(start, 3.2, dotPaint);
+        }
       }
     }
   }
@@ -81,6 +100,7 @@ class MovePathPreviewPainter extends CustomPainter {
   bool shouldRepaint(covariant MovePathPreviewPainter oldDelegate) {
     return oldDelegate.previews != previews ||
         oldDelegate.tileOffsets != tileOffsets ||
-        oldDelegate.tileSize != tileSize;
+        oldDelegate.tileSize != tileSize ||
+        oldDelegate.finishTargetCenter != finishTargetCenter;
   }
 }

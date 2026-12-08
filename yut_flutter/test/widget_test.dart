@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:yut_flutter/domain/board.dart';
 import 'package:yut_flutter/domain/computer.dart';
 import 'package:yut_flutter/domain/game_controller.dart';
 import 'package:yut_flutter/domain/matchmaking_service.dart';
@@ -8,9 +9,15 @@ import 'package:yut_flutter/domain/player.dart';
 import 'package:yut_flutter/domain/shop.dart';
 import 'package:yut_flutter/main.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
+import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
 
 void main() {
+  setUp(() {
+    Shop.instance.setSfxEnabled(false);
+    Shop.instance.setFastMode(false);
+  });
+
   group('AI Difficulty & Strategy', () {
     test('Hard AI prioritizes winning finish over stacking', () {
       final players = [Player(), Player()];
@@ -247,6 +254,266 @@ void main() {
       expect(find.text("Instant Match vs Online Bot"), findsOneWidget);
 
       // Unmount cleanly so MatchmakingService disposes its presence timer
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  group('Piece Movement Paths & Smooth 60fps Finish Animations', () {
+    test('Every board move produces adjacent, duplicate-free tile waypoints', () {
+      final controller = GameController(isComputerPlaying: false);
+
+      // Exact Yut board adjacency graph (forward, backward, shortcuts, finish)
+      const Map<int, Set<int>> validEdges = {
+        0: {1, 19, 28, 32},
+        1: {0, 2},
+        2: {1, 3},
+        3: {2, 4},
+        4: {3, 5},
+        5: {4, 6, 20},
+        6: {5, 7},
+        7: {6, 8},
+        8: {7, 9},
+        9: {8, 10},
+        10: {9, 11, 25},
+        11: {10, 12},
+        12: {11, 13},
+        13: {12, 14},
+        14: {13, 15},
+        15: {14, 16, 24},
+        16: {15, 17},
+        17: {16, 18},
+        18: {17, 19},
+        19: {18, 0},
+        20: {5, 21},
+        21: {20, 22},
+        22: {21, 23, 26, 27},
+        23: {22, 24},
+        24: {23, 15},
+        25: {10, 26},
+        26: {25, 22},
+        27: {22, 28},
+        28: {27, 0},
+        32: {},
+      };
+
+      final starts = [-1, ...List.generate(29, (i) => i)];
+      const rolls = [-1, 1, 2, 3, 4, 5];
+
+      for (final start in starts) {
+        for (final roll in rolls) {
+          if (start == -1 && roll == -1) continue;
+          final moves = Board.calculateLocation(roll, start);
+          for (final move in moves) {
+            final dest = move[0];
+            if (dest == -1) continue;
+            final waypoints = controller.calculateMoveWaypoints(start, dest, roll);
+
+            expect(waypoints.length, greaterThanOrEqualTo(2),
+                reason: 'start=$start roll=$roll dest=$dest -> $waypoints');
+            expect(waypoints.first, start == -1 ? 0 : start,
+                reason: 'start=$start roll=$roll dest=$dest -> $waypoints');
+            expect(waypoints.last, dest,
+                reason: 'start=$start roll=$roll dest=$dest -> $waypoints');
+
+            for (int i = 0; i < waypoints.length - 1; i++) {
+              final a = waypoints[i];
+              final b = waypoints[i + 1];
+              expect(
+                validEdges[a]?.contains(b) ?? false,
+                isTrue,
+                reason: 'Invalid hop $a -> $b in $waypoints (start=$start roll=$roll dest=$dest)',
+              );
+            }
+
+            if (dest == 32) {
+              // Finish moves must cross through Home tile (0) immediately before 32,
+              // and never repeat 32!
+              expect(waypoints.where((t) => t == 32).length, 1);
+              expect(waypoints[waypoints.length - 2], 0);
+            }
+          }
+        }
+      }
+
+      // Spot-check previously broken left-side & Back-Do paths
+      expect(controller.calculateMoveWaypoints(11, 16, 5), [11, 12, 13, 14, 15, 16]);
+      expect(controller.calculateMoveWaypoints(5, 4, -1), [5, 4]);
+      expect(controller.calculateMoveWaypoints(-1, 3, 3), [0, 1, 2, 3]);
+      expect(controller.calculateMoveWaypoints(19, 32, 4), [19, 0, 32]);
+      expect(controller.calculateMoveWaypoints(0, 32, 5), [0, 32]);
+    });
+
+    testWidgets('GameScreen smoothly animates multi-tile left-edge hop via PieceMoveOverlay',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final controller = GameController(isComputerPlaying: false);
+      controller.configureLocalTwoPlayer(
+        player1Name: "Alice",
+        player2Name: "Bob",
+        targetPieces: 4,
+        enableUndo: false,
+      );
+      controller.players[0].pieces[0].location = 11;
+      controller.players[0].numPieces = 1;
+      controller.board.rollArray = [5, 1, 0, 0, 0];
+      controller.board.rollIndex = 2;
+      controller.selectPiece(0, silent: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider.value(
+            value: controller,
+            child: const GameScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final moveFuture = controller.makeMove(16);
+      await tester.pump();
+
+      // Overlay should be active and hopping along all 5 intermediate tiles
+      expect(find.byType(PieceMoveOverlay), findsOneWidget);
+      expect(controller.activeMove, isNotNull);
+      expect(controller.activeMove!.waypoints, [11, 12, 13, 14, 15, 16]);
+
+      // Advance smoothly through multiple frames until animation completes
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await moveFuture;
+      await tester.pump(const Duration(milliseconds: 450));
+
+      expect(controller.activeMove, isNull);
+      expect(controller.players[0].pieces[0].location, 16);
+      expect(find.byType(PieceMoveOverlay), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    for (final vp in const [Size(320, 568), Size(390, 844), Size(1280, 800)]) {
+      testWidgets(
+          'Finish animation crosses cleanly into Finish Gate with +2 GOAL! callout at $vp',
+          (WidgetTester tester) async {
+        tester.view.physicalSize = vp;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final controller = GameController(isComputerPlaying: false);
+        controller.setFastMode(false);
+        controller.configureLocalTwoPlayer(
+          player1Name: "Alice",
+          player2Name: "Bob",
+          targetPieces: 4,
+          enableUndo: false,
+        );
+        // Stacked piece (value 2) at tile 18 rolling 4 -> hops 18->19->0->Finish!
+        controller.players[0].pieces[0].location = 18;
+        controller.players[0].pieces[0].addValue(1); // stackValue = 2
+        controller.players[0].numPieces = 2;
+        controller.board.rollArray = [4, 2, 0, 0, 0];
+        controller.board.rollIndex = 2;
+        controller.selectPiece(0, silent: true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ChangeNotifierProvider.value(
+              value: controller,
+              child: const GameScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final moveFuture = controller.makeMove(32);
+        await tester.pump();
+
+        expect(find.byType(PieceMoveOverlay), findsOneWidget);
+        expect(controller.activeMove!.isFinishing, isTrue);
+        expect(controller.activeMove!.waypoints, [18, 19, 0, 32]);
+
+        // Advance into the finish gate celebration phase (2 hops ~390ms + ~300ms into finish)
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pump(const Duration(milliseconds: 260));
+
+        // Goal celebration badge must be visible and cleanly inside viewport bounds
+        expect(find.text("+2 GOAL!"), findsOneWidget);
+        final badgeRect = tester.getRect(find.text("+2 GOAL!"));
+        expect(badgeRect.left, greaterThanOrEqualTo(0));
+        expect(badgeRect.right, lessThanOrEqualTo(vp.width));
+        expect(badgeRect.top, greaterThanOrEqualTo(0));
+        expect(badgeRect.bottom, lessThanOrEqualTo(vp.height));
+
+        // Advance to completion
+        for (int i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await moveFuture;
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(controller.activeMove, isNull);
+        expect(controller.players[0].pieces[0].location, 32);
+        expect(controller.players[0].score, 2);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
+    testWidgets('Direct finish from Home tile (0 -> 32) animates smoothly and increments score',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final controller = GameController(isComputerPlaying: false);
+      controller.setFastMode(false);
+      controller.configureLocalTwoPlayer(
+        player1Name: "Alice",
+        player2Name: "Bob",
+        targetPieces: 4,
+        enableUndo: false,
+      );
+      controller.players[0].pieces[0].location = 0;
+      controller.players[0].numPieces = 1;
+      controller.board.rollArray = [1, 2, 0, 0, 0];
+      controller.board.rollIndex = 2;
+      controller.selectPiece(0, silent: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider.value(
+            value: controller,
+            child: const GameScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final moveFuture = controller.makeMove(32);
+      await tester.pump();
+
+      expect(find.byType(PieceMoveOverlay), findsOneWidget);
+      expect(controller.activeMove!.waypoints, [0, 32]);
+      expect(controller.activeMove!.hopCount, 0);
+
+      // Advance into finish gate celebration phase
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(find.text("+1 GOAL!"), findsOneWidget);
+
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await moveFuture;
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(controller.activeMove, isNull);
+      expect(controller.players[0].pieces[0].location, 32);
+      expect(controller.players[0].score, 1);
+
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
