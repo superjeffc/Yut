@@ -398,6 +398,54 @@
     }
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Purge any stale legacy Flutter service-worker caches and always load the
+    // newest flutter_bootstrap.js, plus auto-refresh suspended PWAs on update.
+    (function() {
+      var loadedBuildId = null;
+
+      if ('caches' in window) {
+        caches.keys().then(function(names) {
+          names.forEach(function(name) {
+            if (name.indexOf('flutter-') === 0) {
+              caches.delete(name);
+            }
+          });
+        }).catch(function() {});
+      }
+
+      function fetchLatestBuildId() {
+        return fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function(res) { return res.ok ? res.json() : null; })
+          .then(function(data) {
+            if (!data) return null;
+            return (data.version || '') + '+' + (data.build_number || '');
+          })
+          .catch(function() { return null; });
+      }
+
+      function injectBootstrap(buildId) {
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js?v=' + encodeURIComponent(buildId || Date.now());
+        s.async = true;
+        document.body.appendChild(s);
+      }
+
+      fetchLatestBuildId().then(function(buildId) {
+        loadedBuildId = buildId;
+        injectBootstrap(buildId);
+      });
+
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible' && loadedBuildId) {
+          fetchLatestBuildId().then(function(latestId) {
+            if (latestId && latestId !== loadedBuildId) {
+              window.location.reload();
+            }
+          });
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

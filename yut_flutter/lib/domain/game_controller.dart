@@ -157,7 +157,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.4.0";
+  static const String appVersion = "4.4.1";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
