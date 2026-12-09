@@ -1,3 +1,22 @@
+CREATE TABLE IF NOT EXISTS sync_profiles (
+  token_hash TEXT PRIMARY KEY,
+  player_id TEXT NOT NULL,
+  display_name TEXT DEFAULT '',
+  coins INTEGER DEFAULT 0,
+  unlocked_animals TEXT DEFAULT 'Seal Penguin',
+  selected_animals TEXT DEFAULT 'Seal Penguin',
+  games INTEGER DEFAULT 0,
+  wins INTEGER DEFAULT 0,
+  losses INTEGER DEFAULT 0,
+  online_games INTEGER DEFAULT 0,
+  online_wins INTEGER DEFAULT 0,
+  online_losses INTEGER DEFAULT 0,
+  ai_hard_wins INTEGER DEFAULT 0,
+  current_streak INTEGER DEFAULT 0,
+  best_streak INTEGER DEFAULT 0,
+  updated_at INTEGER DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS leaderboard_entries (
   player_id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

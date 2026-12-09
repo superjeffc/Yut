@@ -129,10 +129,14 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                           ),
                         ],
                       ),
-                      const Text(
-                        "Local Profile • First Name",
+                      Text(
+                        shop.isSyncEnabled()
+                            ? "Synced via Key • First Name"
+                            : "Local Profile • First Name",
                         style: TextStyle(
-                          color: Colors.white54,
+                          color: shop.isSyncEnabled()
+                              ? Colors.greenAccent
+                              : Colors.white54,
                           fontSize: 11,
                         ),
                       ),

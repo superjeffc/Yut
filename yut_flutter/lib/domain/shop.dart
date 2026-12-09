@@ -267,6 +267,7 @@ class Shop {
     final clean = sanitizeFirstName(name);
     if (clean.isNotEmpty) {
       _setString("guest_display_name", clean);
+      syncWithCloud(preferLocalProfile: true);
     }
     return getDisplayName();
   }
@@ -294,9 +295,12 @@ class Shop {
   // ============================================================================
   int getCoins() => _getInt("coins", 0);
 
-  void addCoins(int amount) {
+  void addCoins(int amount, {bool sync = true}) {
     int newValue = getCoins() + amount;
     _setInt("coins", newValue);
+    if (sync) {
+      syncWithCloud();
+    }
   }
 
   bool isUnlocked(String animal) {
@@ -311,6 +315,7 @@ class Shop {
     if (coins >= cost && !isUnlocked(animal)) {
       _setInt(animal, 1);
       _setInt("coins", coins - cost);
+      syncWithCloud(coinsSpent: true);
       return true;
     }
     return false;
@@ -352,6 +357,7 @@ class Shop {
       } catch (_) {}
     }
     lastSavedAnimals = playerAnimals;
+    syncWithCloud(preferLocalProfile: true);
   }
 
   void changeAvatar(int playerIndex, String animal) {
@@ -426,6 +432,7 @@ class Shop {
     }
 
     recordQuestProgress("play_matches");
+    syncWithCloud(matchFinished: true);
     submitLeaderboardEntry();
   }
 
@@ -495,6 +502,239 @@ class Shop {
   String _getApiUrl(String path) {
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
     return "${getApiBaseUrl()}$path";
+  }
+
+  // ============================================================================
+  // ANONYMOUS SYNC KEY (NO ACCOUNT / NO EMAIL CROSS-DEVICE SYNC)
+  // ============================================================================
+  static const String _syncAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  static String normalizeSyncToken(String raw) {
+    var clean = raw.toUpperCase().replaceAll(RegExp(r'[\s-]+'), '');
+    if (clean.startsWith("YUT")) {
+      clean = clean.substring(3);
+    }
+    if (clean.length != 16) return "";
+    for (int i = 0; i < clean.length; i++) {
+      if (!_syncAlphabet.contains(clean[i])) return "";
+    }
+    return "YUT-${clean.substring(0, 4)}-${clean.substring(4, 8)}-${clean.substring(8, 12)}-${clean.substring(12, 16)}";
+  }
+
+  String? getSyncToken() {
+    final raw = _getString("sync_token");
+    if (raw == null || raw.isEmpty) return null;
+    final norm = normalizeSyncToken(raw);
+    return norm.isEmpty ? null : norm;
+  }
+
+  bool isSyncEnabled() => getSyncToken() != null;
+
+  void _saveSyncToken(String token) {
+    _setString("sync_token", token);
+  }
+
+  void disconnectSyncLocal() {
+    _fallbackStorage.remove("sync_token");
+    if (_prefs != null) {
+      try {
+        _prefs!.remove("sync_token");
+      } catch (_) {}
+    }
+  }
+
+  Map<String, dynamic> _buildSyncProfilePayload({
+    String? token,
+    bool coinsSpent = false,
+    bool preferLocalProfile = false,
+    bool matchFinished = false,
+  }) {
+    return {
+      if (token != null) "token": token,
+      "playerId": getPlayerId(),
+      "displayName": hasCustomFirstName() ? getDisplayName() : "",
+      "coins": getCoins(),
+      "coinsSpent": coinsSpent,
+      "preferLocalProfile": preferLocalProfile,
+      "matchFinished": matchFinished,
+      "unlockedAnimals": getUnlockedAvatars().join(" "),
+      "selectedAnimals": getSelectedAnimals().join(" "),
+      "games": getGames(),
+      "wins": getWins(),
+      "losses": getLosses(),
+      "onlineGames": getOnlineGames(),
+      "onlineWins": getOnlineWins(),
+      "onlineLosses": getOnlineLosses(),
+      "aiHardWins": getAiHardWins(),
+      "currentStreak": getCurrentStreak(),
+      "bestStreak": getBestStreak(),
+    };
+  }
+
+  void _applySyncProfile(Map<String, dynamic> profile) {
+    final remotePlayerId = (profile["playerId"] ?? "").toString().trim();
+    if (remotePlayerId.isNotEmpty && !remotePlayerId.contains("@")) {
+      _setString("guest_player_id", remotePlayerId);
+    }
+
+    final remoteName =
+        sanitizeFirstName((profile["displayName"] ?? "").toString());
+    if (remoteName.isNotEmpty) {
+      _setString("guest_display_name", remoteName);
+    }
+
+    if (profile["coins"] is num) _setInt("coins", (profile["coins"] as num).toInt());
+    if (profile["games"] is num) _setInt("games", (profile["games"] as num).toInt());
+    if (profile["wins"] is num) _setInt("wins", (profile["wins"] as num).toInt());
+    if (profile["losses"] is num) _setInt("losses", (profile["losses"] as num).toInt());
+    if (profile["onlineGames"] is num) {
+      _setInt("online_games", (profile["onlineGames"] as num).toInt());
+    }
+    if (profile["onlineWins"] is num) {
+      _setInt("online_wins", (profile["onlineWins"] as num).toInt());
+    }
+    if (profile["onlineLosses"] is num) {
+      _setInt("online_losses", (profile["onlineLosses"] as num).toInt());
+    }
+    if (profile["aiHardWins"] is num) {
+      _setInt("ai_hard_wins", (profile["aiHardWins"] as num).toInt());
+    }
+    if (profile["currentStreak"] is num) {
+      _setInt("current_streak", (profile["currentStreak"] as num).toInt());
+    }
+    if (profile["bestStreak"] is num) {
+      _setInt("best_streak", (profile["bestStreak"] as num).toInt());
+    }
+
+    final unlockedStr = (profile["unlockedAnimals"] ?? "Seal Penguin").toString();
+    for (final animal in unlockedStr.split(RegExp(r'\s+'))) {
+      if (costs.containsKey(animal)) {
+        _setInt(animal, 1);
+      }
+    }
+
+    final selectedStr = (profile["selectedAnimals"] ?? "").toString().trim();
+    if (selectedStr.isNotEmpty) {
+      final parts = selectedStr
+          .split(RegExp(r'\s+'))
+          .where((a) => costs.containsKey(a) && isUnlocked(a))
+          .toList();
+      if (parts.length >= 2) {
+        playerAnimals = "${parts[0]} ${parts[1]}";
+        lastSavedAnimals = playerAnimals;
+        _setString("animals", playerAnimals);
+      }
+    }
+  }
+
+  Future<String> createSyncKey() async {
+    final res = await http
+        .post(
+          Uri.parse(_getApiUrl("/api/sync?action=create")),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode(_buildSyncProfilePayload()),
+        )
+        .timeout(const Duration(seconds: 6));
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 200 &&
+        data["success"] == true &&
+        data["token"] != null) {
+      final token = normalizeSyncToken(data["token"].toString());
+      if (token.isEmpty) throw Exception("Invalid sync key returned");
+      _saveSyncToken(token);
+      if (data["profile"] is Map<String, dynamic>) {
+        _applySyncProfile(data["profile"] as Map<String, dynamic>);
+      }
+      return token;
+    }
+    throw Exception(data["error"] ?? "Could not generate sync key");
+  }
+
+  Future<String> linkSyncKey(String rawToken) async {
+    final normalized = normalizeSyncToken(rawToken);
+    if (normalized.isEmpty) {
+      throw Exception("Invalid key format. Example: YUT-4K9M-7P2X-8R5Q-3N6W");
+    }
+
+    final res = await http
+        .post(
+          Uri.parse(_getApiUrl("/api/sync?action=link")),
+          headers: {"Content-Type": "application/json"},
+          body: jsonEncode(_buildSyncProfilePayload(token: normalized)),
+        )
+        .timeout(const Duration(seconds: 6));
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode == 200 && data["success"] == true) {
+      _saveSyncToken(normalized);
+      if (data["profile"] is Map<String, dynamic>) {
+        _applySyncProfile(data["profile"] as Map<String, dynamic>);
+      }
+      submitLeaderboardEntry();
+      return normalized;
+    }
+    throw Exception(data["error"] ?? "Could not link sync key");
+  }
+
+  Future<bool> syncWithCloud({
+    bool coinsSpent = false,
+    bool preferLocalProfile = false,
+    bool matchFinished = false,
+  }) async {
+    final token = getSyncToken();
+    if (token == null) return false;
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse(_getApiUrl("/api/sync?action=sync")),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode(
+              _buildSyncProfilePayload(
+                token: token,
+                coinsSpent: coinsSpent,
+                preferLocalProfile: preferLocalProfile,
+                matchFinished: matchFinished,
+              ),
+            ),
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        if (data["success"] == true &&
+            data["profile"] is Map<String, dynamic>) {
+          _applySyncProfile(data["profile"] as Map<String, dynamic>);
+          return true;
+        }
+      } else if (res.statusCode == 404) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        if (data["code"] == "not_found") {
+          disconnectSyncLocal();
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> deleteCloudSyncCopy() async {
+    final token = getSyncToken();
+    disconnectSyncLocal();
+    if (token == null) return true;
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse(_getApiUrl("/api/sync?action=delete")),
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({"token": token}),
+          )
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ============================================================================

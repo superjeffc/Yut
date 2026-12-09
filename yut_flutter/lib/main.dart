@@ -324,6 +324,13 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
         } catch (_) {}
       }
       _checkIncomingInviteLinks();
+      if (Shop.instance.isSyncEnabled()) {
+        Shop.instance.syncWithCloud().then((synced) {
+          if (synced && mounted) {
+            setState(() {});
+          }
+        });
+      }
     });
   }
 
@@ -1247,6 +1254,33 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                       const Divider(color: Colors.grey),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
+                        leading:
+                            const Icon(Icons.sync_rounded, color: Colors.cyan),
+                        title: const Text(
+                          "Sync Across Devices",
+                          style: TextStyle(color: Colors.white),
+                        ),
+                        subtitle: Text(
+                          shop.isSyncEnabled()
+                              ? "Sync key active"
+                              : "No account needed • use a sync key",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: shop.isSyncEnabled()
+                                ? Colors.greenAccent
+                                : Colors.white60,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showSyncDevicesDialog(context);
+                        },
+                      ),
+                      const Divider(color: Colors.grey),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.share, color: Colors.cyan),
                         title: const Text("Share App",
                           style: TextStyle(color: Colors.white)),
@@ -1332,6 +1366,477 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
           },
         );
       },
+    );
+  }
+
+  void _showSyncDevicesDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => _SyncDevicesDialog(
+        onProfileChanged: () {
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+}
+
+class _SyncDevicesDialog extends StatefulWidget {
+  final VoidCallback onProfileChanged;
+  const _SyncDevicesDialog({required this.onProfileChanged});
+
+  @override
+  State<_SyncDevicesDialog> createState() => _SyncDevicesDialogState();
+}
+
+class _SyncDevicesDialogState extends State<_SyncDevicesDialog> {
+  final TextEditingController _tokenCtrl = TextEditingController();
+  bool _isLoading = false;
+  String _errorMessage = "";
+  String _statusMessage = "";
+
+  @override
+  void dispose() {
+    _tokenCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _generateKey() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = "";
+      _statusMessage = "";
+    });
+    try {
+      await Shop.instance.createSyncKey();
+      widget.onProfileChanged();
+      if (mounted) {
+        setState(() {
+          _statusMessage =
+              "Sync key created! Copy and enter it on your other devices.";
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceAll("Exception:", "").trim();
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _linkKey() async {
+    final raw = _tokenCtrl.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _errorMessage = "Enter a sync key first.");
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = "";
+      _statusMessage = "";
+    });
+    try {
+      await Shop.instance.linkSyncKey(raw);
+      _tokenCtrl.clear();
+      widget.onProfileChanged();
+      if (mounted) {
+        setState(() {
+          _statusMessage = "Device linked and progress merged!";
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceAll("Exception:", "").trim();
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _syncNow() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = "";
+      _statusMessage = "";
+    });
+    final ok = await Shop.instance.syncWithCloud();
+    widget.onProfileChanged();
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        if (ok) {
+          _statusMessage = "Profile synced!";
+        } else {
+          _errorMessage = "Sync failed. Check your connection and try again.";
+        }
+      });
+    }
+  }
+
+  void _confirmDeleteCloudCopy() {
+    showDialog(
+      context: context,
+      builder: (confirmCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF2C3E50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded,
+                color: Colors.redAccent, size: 26),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "Delete Cloud Copy?",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          "This permanently deletes the synced copy for this key from our server. Your local progress on this device will be kept.",
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(confirmCtx),
+            child: const Text("CANCEL", style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(confirmCtx);
+              setState(() {
+                _isLoading = true;
+                _errorMessage = "";
+                _statusMessage = "";
+              });
+              await Shop.instance.deleteCloudSyncCopy();
+              widget.onProfileChanged();
+              if (mounted) {
+                setState(() {
+                  _isLoading = false;
+                  _statusMessage = "Cloud copy deleted.";
+                });
+              }
+            },
+            child: const Text("DELETE",
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shop = Shop.instance;
+    final syncToken = shop.getSyncToken();
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    return AlertDialog(
+      backgroundColor: const Color(0xFF243442),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      titlePadding: const EdgeInsets.fromLTRB(18, 16, 16, 8),
+      contentPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+      title: const Row(
+        children: [
+          Icon(Icons.sync_rounded, color: Colors.cyanAccent, size: 22),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              "Sync Across Devices",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: min(screenWidth - 40, 400),
+          maxHeight: screenHeight * 0.65,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (syncToken != null) ...[
+                const Text(
+                  "Your private anonymous sync key:",
+                  style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16212B),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.cyanAccent.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      SelectableText(
+                        syncToken,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.cyanAccent,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF56AFC1),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: const Text(
+                            "Copy Sync Key",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: syncToken),
+                            );
+                            if (mounted) {
+                              setState(() {
+                                _statusMessage = "Sync key copied to clipboard!";
+                                _errorMessage = "";
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  "Enter this key on another phone or browser to sync coins, unlocked avatars, stats, and your leaderboard profile. Save it somewhere safe — since no email is stored, lost keys cannot be recovered.",
+                  style: TextStyle(
+                    color: Colors.white60,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_isLoading)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child:
+                          CircularProgressIndicator(color: Colors.cyanAccent),
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.cyanAccent,
+                          side: BorderSide(
+                            color: Colors.cyanAccent.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text("Sync Now"),
+                        onPressed: _syncNow,
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          shop.disconnectSyncLocal();
+                          widget.onProfileChanged();
+                          setState(() {
+                            _statusMessage =
+                                "Unlinked this device (cloud key remains active).";
+                            _errorMessage = "";
+                          });
+                        },
+                        child: const Text(
+                          "Unlink Device",
+                          style: TextStyle(color: Colors.orangeAccent),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _confirmDeleteCloudCopy,
+                        child: const Text(
+                          "Delete Cloud Copy",
+                          style: TextStyle(color: Colors.redAccent),
+                        ),
+                      ),
+                    ],
+                  ),
+              ] else ...[
+                const Text(
+                  "Keep your coins, avatars, career stats, and leaderboard rank synced across devices with an anonymous key — no email or password needed.",
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF27AE60),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.vpn_key_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        "GENERATE SYNC KEY",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    onPressed: _isLoading ? null : _generateKey,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Row(
+                  children: [
+                    Expanded(child: Divider(color: Colors.white24)),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        "OR LINK EXISTING KEY",
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: Colors.white24)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _tokenCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontFamily: 'monospace',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: "YUT-XXXX-XXXX-XXXX-XXXX",
+                    hintStyle: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 12,
+                    ),
+                    filled: true,
+                    fillColor: const Color(0xFF16212B),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  onSubmitted: (_) => _isLoading ? null : _linkKey(),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF56AFC1),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: _isLoading ? null : _linkKey,
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            "LINK THIS DEVICE",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+              ],
+              if (_errorMessage.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _errorMessage,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (_statusMessage.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _statusMessage,
+                  style:
+                      const TextStyle(color: Colors.greenAccent, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text("CLOSE", style: TextStyle(color: Colors.white)),
+        ),
+      ],
     );
   }
 }

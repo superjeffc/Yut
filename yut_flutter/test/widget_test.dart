@@ -181,6 +181,21 @@ void main() {
       expect(shop.getDisplayName(), "Jeffrey");
       expect(shop.setFirstName("user@domain.com"), "Jeffrey");
     });
+
+    test('Anonymous sync token normalization validates format and strips noise', () {
+      expect(
+        Shop.normalizeSyncToken("yut-4k9m-7p2x-8r5q-3n6w"),
+        "YUT-4K9M-7P2X-8R5Q-3N6W",
+      );
+      expect(
+        Shop.normalizeSyncToken("4K9M 7P2X 8R5Q 3N6W"),
+        "YUT-4K9M-7P2X-8R5Q-3N6W",
+      );
+      // Rejects ambiguous 0/O/1/I and wrong lengths
+      expect(Shop.normalizeSyncToken("YUT-0000-1111-OOOO-IIII"), "");
+      expect(Shop.normalizeSyncToken("YUT-SHORT"), "");
+      expect(Shop.normalizeSyncToken(""), "");
+    });
   });
 
   group('Widget Rendering & Mobile Layout', () {

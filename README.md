@@ -52,7 +52,7 @@ Your available movement options are displayed on screen.
 - **Real-Time Online Multiplayer:** Low-latency peer matchmaking and custom room creation using WebSocket connections routed through Cloudflare Durable Objects.
 - **Single-Player vs AI:** Heuristic decision engine prioritizing captures, optimal shortcut routing, piece stacking, and defensive spacing.
 - **Local Pass & Play:** Multiplayer support on a single shared device.
-- **Privacy-First Local Profiles:** No user accounts or Google Sign-In required — coins, unlocked avatars, daily quests, and career stats stay locally on your device, with an anonymous first-name-only leaderboard.
+- **Privacy-First Local Profiles & Anonymous Sync Keys:** No user accounts, emails, or passwords required — coins, unlocked avatars, daily quests, and career stats stay local on your device, with an optional anonymous sync key (`YUT-XXXX-XXXX-XXXX-XXXX`) to sync across devices and an anonymous first-name-only leaderboard.
 - **In-Game Economy & Customization:** Earn coins through gameplay to unlock custom board skins, piece designs, and player avatars.
 - **Progressive Web App (PWA) & Mobile Cross-Platform:** Fluid 60 FPS performance on Web browsers, Android, iOS, Windows, macOS, and Linux.
 
@@ -66,13 +66,14 @@ Your available movement options are displayed on screen.
        | HTTPS (REST)                   | WebSockets (Real-time State)
        v                                v
 [ Cloudflare Pages / Functions ]    [ Cloudflare Durable Objects ]
-  - /api/leaderboard.js (Ranks)       - YutLobby (Matchmaking Queue)
-  - /api/async_games.js (Async)       - YutGameRoom (Game State & Broadcasts)
+  - /api/sync.js (Anonymous Sync)     - YutLobby (Matchmaking Queue)
+  - /api/leaderboard.js (Ranks)       - YutGameRoom (Game State & Broadcasts)
+  - /api/async_games.js (Async)
   - /api/ws (WebSocket Proxy)
        |
        v
 [ Cloudflare D1 Database ]
- (Anonymous Leaderboard & Async Matches)
+ (Anonymous Sync, Leaderboard & Async Matches)
 ```
 
 ### Technology Stack
@@ -98,6 +99,7 @@ Your available movement options are displayed on screen.
 │       └── index.js    # YutGameRoom and YutLobby Durable Object definitions
 ├── functions/          # Cloudflare Pages Functions API endpoints
 │   └── api/
+│       ├── sync.js        # Anonymous key-based cross-device profile sync
 │       ├── leaderboard.js # First-name-only anonymous leaderboard
 │       ├── async_games.js # Turn-based async friend matches
 │       └── ws/         # Edge WebSocket connection dispatcher

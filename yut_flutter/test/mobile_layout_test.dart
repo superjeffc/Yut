@@ -76,6 +76,11 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
           expect(find.text("Options"), findsOneWidget);
+          await tester.tap(find.text("Sync Across Devices"));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.text("GENERATE SYNC KEY"), findsOneWidget);
+          expect(find.text("LINK THIS DEVICE"), findsOneWidget);
           await tester.tap(find.text("CLOSE"));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));

@@ -157,7 +157,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.4.3";
+  static const String appVersion = "4.4.4";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
@@ -1263,18 +1263,18 @@ class GameController extends ChangeNotifier {
     if (isOnlineBotBackfill) {
       if (players[0].hasWon(targetScore: targetScore)) {
         lastAwardedCoins = 5;
-        Shop.instance.addCoins(5);
+        Shop.instance.addCoins(5, sync: false);
       } else {
         lastAwardedCoins = 2;
-        Shop.instance.addCoins(2);
+        Shop.instance.addCoins(2, sync: false);
       }
     } else if (isComputerPlaying) {
       if (players[0].hasWon(targetScore: targetScore)) {
         lastAwardedCoins = aiDifficulty.winCoins;
-        Shop.instance.addCoins(aiDifficulty.winCoins);
+        Shop.instance.addCoins(aiDifficulty.winCoins, sync: false);
       } else {
         lastAwardedCoins = 1;
-        Shop.instance.addCoins(1);
+        Shop.instance.addCoins(1, sync: false);
       }
     } else if (isMultiplayer || isAsyncMatch) {
       final winIdx = winnerIndex ??
@@ -1283,14 +1283,14 @@ class GameController extends ChangeNotifier {
               : (players[1].hasWon(targetScore: targetScore) ? 1 : -1));
       if (winIdx == myPlayerIndex || statusText == "Opponent Forfeited!") {
         lastAwardedCoins = 5;
-        Shop.instance.addCoins(5);
+        Shop.instance.addCoins(5, sync: false);
       } else {
         lastAwardedCoins = 2;
-        Shop.instance.addCoins(2);
+        Shop.instance.addCoins(2, sync: false);
       }
     } else {
       lastAwardedCoins = 1;
-      Shop.instance.addCoins(1);
+      Shop.instance.addCoins(1, sync: true);
     }
   }
 
