@@ -1,3 +1,5 @@
+import { containsProfanity } from "../../shared/profanity.js";
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -16,7 +18,10 @@ function sanitizeFirstName(raw, fallback = "Player") {
   }
   const firstWord = trimmed.split(/\s+/)[0] || "";
   const cleaned = firstWord.replace(/[^\p{L}\p{N}_'-]/gu, "").slice(0, 16);
-  return cleaned || fallback;
+  if (!cleaned || containsProfanity(trimmed) || containsProfanity(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
 }
 
 async function sanitizePlayerId(raw) {

@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { containsProfanity } from "../../shared/profanity.js";
 
 const MIN_CLIENT_VERSION = "4.3.0";
 const TURN_TIMEOUT_MS = 40000;
@@ -58,8 +59,11 @@ function sanitizeFirstName(raw) {
     return `Player${legacyPlayerMatch[1]}`;
   }
   const firstWord = trimmed.split(/\s+/)[0] || "";
-  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
-  return cleaned || "Player";
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}_'-]/gu, "").slice(0, 16);
+  if (!cleaned || containsProfanity(trimmed) || containsProfanity(cleaned)) {
+    return "Player";
+  }
+  return cleaned;
 }
 
 function sanitizePlayerId(raw) {

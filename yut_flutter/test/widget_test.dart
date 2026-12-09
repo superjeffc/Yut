@@ -196,6 +196,48 @@ void main() {
       expect(Shop.normalizeSyncToken("YUT-SHORT"), "");
       expect(Shop.normalizeSyncToken(""), "");
     });
+
+    test('Profanity filter blocks slurs/profanity/leetspeak without Scunthorpe false positives', () {
+      // Blocked: direct, leetspeak, stretched repeats, edge digits, Korean profanity
+      for (final bad in [
+        "fuck",
+        "FUUUUCK",
+        "f_u_c_k",
+        "sh1t",
+        "b1tch",
+        "ass123",
+        "dick99",
+        "n1gg3r",
+        "a55hole",
+        "시발놈",
+        "병신",
+      ]) {
+        expect(Shop.validateUsername(bad), isNotNull, reason: "Should block $bad");
+        expect(Shop.sanitizeFirstName(bad), "", reason: "Should sanitize $bad to empty");
+      }
+
+      // Allowed: normal names & Scunthorpe edge cases
+      for (final good in [
+        "Jeff",
+        "Cassidy",
+        "Hancock",
+        "Peacock",
+        "Kitten",
+        "Hello",
+        "Michelle",
+        "Dickens",
+        "Assassin",
+        "Fukuda",
+        "Grape",
+        "Spaghetti",
+        "yut_pro",
+        "Player1393",
+        "민수",
+      ]) {
+        expect(Shop.validateUsername(good), isNull, reason: "Should allow $good");
+        expect(Shop.sanitizeFirstName(good), good, reason: "Should preserve $good");
+      }
+    });
   });
 
   group('Widget Rendering & Mobile Layout', () {

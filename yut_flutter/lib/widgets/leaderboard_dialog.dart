@@ -82,6 +82,7 @@ class LeaderboardView extends StatefulWidget {
 class LeaderboardViewState extends State<LeaderboardView> {
   final TextEditingController _firstNameCtrl = TextEditingController();
   bool _editingFirstName = false;
+  String? _nameError;
   bool _loading = false;
   String? _error;
   List<Map<String, dynamic>> _entries = [];
@@ -129,9 +130,17 @@ class LeaderboardViewState extends State<LeaderboardView> {
   }
 
   Future<void> _saveFirstName() async {
+    final validationError = Shop.validateUsername(_firstNameCtrl.text);
+    if (validationError != null) {
+      setState(() => _nameError = validationError);
+      return;
+    }
     final saved = Shop.instance.setFirstName(_firstNameCtrl.text);
     _firstNameCtrl.text = saved;
-    setState(() => _editingFirstName = false);
+    setState(() {
+      _nameError = null;
+      _editingFirstName = false;
+    });
     await reload();
   }
 
@@ -161,65 +170,88 @@ class LeaderboardViewState extends State<LeaderboardView> {
             ),
           ),
           child: _editingFirstName
-              ? Row(
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 34,
-                        child: TextField(
-                          controller: _firstNameCtrl,
-                          autofocus: true,
-                          maxLength: 16,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 34,
+                            child: TextField(
+                              controller: _firstNameCtrl,
+                              autofocus: true,
+                              maxLength: 16,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: "Username",
+                                hintStyle: const TextStyle(
+                                  color: Colors.white38,
+                                  fontSize: 12,
+                                ),
+                                counterText: "",
+                                isDense: true,
+                                filled: true,
+                                fillColor: const Color(0xFF121C24),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                              ),
+                              onChanged: (_) {
+                                if (_nameError != null) {
+                                  setState(() => _nameError = null);
+                                }
+                              },
+                              onSubmitted: (_) => _saveFirstName(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          height: 34,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF56AFC1),
+                              foregroundColor: Colors.white,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: _saveFirstName,
+                            child: const Text(
+                              "SAVE",
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_nameError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5, left: 2),
+                        child: Text(
+                          _nameError!,
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: "Username",
-                            hintStyle: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 12,
-                            ),
-                            counterText: "",
-                            isDense: true,
-                            filled: true,
-                            fillColor: const Color(0xFF121C24),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                          ),
-                          onSubmitted: (_) => _saveFirstName(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      height: 34,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF56AFC1),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: _saveFirstName,
-                        child: const Text(
-                          "SAVE",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11.5,
+                            color: Colors.redAccent,
+                            fontSize: 11,
                           ),
                         ),
                       ),
-                    ),
                   ],
                 )
               : Row(
@@ -245,7 +277,10 @@ class LeaderboardViewState extends State<LeaderboardView> {
                       onTap: () {
                         _firstNameCtrl.text =
                             shop.hasCustomFirstName() ? myDisplayName : "";
-                        setState(() => _editingFirstName = true);
+                        setState(() {
+                          _nameError = null;
+                          _editingFirstName = true;
+                        });
                       },
                       child: const Padding(
                         padding:

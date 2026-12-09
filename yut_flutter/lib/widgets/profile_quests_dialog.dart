@@ -27,6 +27,22 @@ class _ProfileQuestsDialog extends StatefulWidget {
 class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
   late TextEditingController _nameCtrl;
   bool _editingName = false;
+  String? _nameError;
+
+  void _saveProfileUsername() {
+    final err = Shop.validateUsername(_nameCtrl.text);
+    if (err != null) {
+      setState(() => _nameError = err);
+      return;
+    }
+    final saved = Shop.instance.setFirstName(_nameCtrl.text);
+    _nameCtrl.text = saved;
+    Shop.instance.submitLeaderboardEntry();
+    setState(() {
+      _nameError = null;
+      _editingName = false;
+    });
+  }
 
   @override
   void initState() {
@@ -86,12 +102,12 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       hintText: "Username",
                       hintStyle: TextStyle(color: Colors.white54),
                     ),
-                    onSubmitted: (val) {
-                      final saved = shop.setFirstName(val);
-                      _nameCtrl.text = saved;
-                      shop.submitLeaderboardEntry();
-                      setState(() => _editingName = false);
+                    onChanged: (_) {
+                      if (_nameError != null) {
+                        setState(() => _nameError = null);
+                      }
                     },
+                    onSubmitted: (_) => _saveProfileUsername(),
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,7 +133,10 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                               _nameCtrl.text = shop.hasCustomFirstName()
                                   ? shop.getDisplayName()
                                   : "";
-                              setState(() => _editingName = true);
+                              setState(() {
+                                _nameError = null;
+                                _editingName = true;
+                              });
                             },
                             child: const Padding(
                               padding: EdgeInsets.all(4),
@@ -180,20 +199,28 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_editingName)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {
-                      final saved = shop.setFirstName(_nameCtrl.text);
-                      _nameCtrl.text = saved;
-                      shop.submitLeaderboardEntry();
-                      setState(() => _editingName = false);
-                    },
-                    child: const Text(
-                      "Save Username",
-                      style: TextStyle(color: Colors.cyanAccent),
+                Row(
+                  children: [
+                    if (_nameError != null)
+                      Expanded(
+                        child: Text(
+                          _nameError!,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    TextButton(
+                      onPressed: _saveProfileUsername,
+                      child: const Text(
+                        "Save Username",
+                        style: TextStyle(color: Colors.cyanAccent),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               const Text(
                 "CAREER STATS",

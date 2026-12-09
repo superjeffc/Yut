@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/profanity_filter.dart';
 import '../utils/web_interop.dart';
 import 'computer.dart';
 
@@ -226,6 +227,23 @@ class Shop {
   // ============================================================================
   // PLAYER IDENTITY & PREFERENCES (LOCAL ONLY, FIRST NAME ONLY)
   // ============================================================================
+  static String? validateUsername(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return "Please enter a username.";
+    if (trimmed.contains('@')) return "Please don't use an email address.";
+    final firstWord = trimmed.split(RegExp(r'\s+')).first;
+    final cleaned = firstWord.replaceAll(
+      RegExp(r"[^\p{L}\p{N}_'-]", unicode: true),
+      "",
+    );
+    if (cleaned.isEmpty) return "Use letters or numbers for your username.";
+    if (ProfanityFilter.containsProfanity(trimmed) ||
+        ProfanityFilter.containsProfanity(cleaned)) {
+      return "Please choose a different username.";
+    }
+    return null;
+  }
+
   static String sanitizeFirstName(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty || trimmed.contains('@')) return "";
@@ -239,7 +257,11 @@ class Shop {
       RegExp(r"[^\p{L}\p{N}_'-]", unicode: true),
       "",
     );
-    if (cleaned.isEmpty) return "";
+    if (cleaned.isEmpty ||
+        ProfanityFilter.containsProfanity(trimmed) ||
+        ProfanityFilter.containsProfanity(cleaned)) {
+      return "";
+    }
     return cleaned.length > 16 ? cleaned.substring(0, 16) : cleaned;
   }
 
