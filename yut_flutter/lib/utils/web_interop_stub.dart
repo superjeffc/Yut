@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:audioplayers/audioplayers.dart';
 
@@ -37,40 +35,6 @@ void openExternalUrl(String url) async {
       await launchUrl(uri, mode: LaunchMode.platformDefault);
     }
   } catch (_) {}
-}
-
-void triggerGoogleAuth(
-  void Function(String) onSuccess,
-  void Function(String) onError,
-) async {
-  try {
-    final GoogleSignIn googleSignIn = GoogleSignIn(
-      serverClientId:
-          "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com",
-      scopes: ['email', 'profile'],
-    );
-    try {
-      await googleSignIn.signOut();
-    } catch (_) {}
-    final account = await googleSignIn.signIn();
-    if (account == null) {
-      onError("Sign in cancelled by user.");
-      return;
-    }
-    final auth = await account.authentication;
-    final idToken = auth.idToken;
-    if (idToken == null || idToken.isEmpty) {
-      onError("Failed to retrieve Google ID Token.");
-      return;
-    }
-    onSuccess(jsonEncode({
-      "token": idToken,
-      "email": account.email,
-      "name": account.displayName ?? "Player",
-    }));
-  } catch (e) {
-    onError("Google Sign-In Error: $e");
-  }
 }
 
 void reloadPage() {}

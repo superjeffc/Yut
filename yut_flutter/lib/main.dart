@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'domain/board.dart';
@@ -1248,31 +1247,6 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                       const Divider(color: Colors.grey),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading:
-                            const Icon(Icons.cloud_sync, color: Colors.cyan),
-                        title: Text(
-                          shop.getLinkedEmail() != null
-                              ? "Google Account Linked"
-                              : "Link Google Account",
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        subtitle: shop.getLinkedEmail() != null
-                            ? Text(
-                                shop.getLinkedEmail()!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Colors.cyanAccent, fontSize: 12),
-                              )
-                            : null,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _showLinkAccountDialog(context);
-                        },
-                      ),
-                      const Divider(color: Colors.grey),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.share, color: Colors.cyan),
                         title: const Text("Share App",
                           style: TextStyle(color: Colors.white)),
@@ -1351,281 +1325,6 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text("CLOSE",
-                      style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showLinkAccountDialog(BuildContext context) {
-    final shop = Shop.instance;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        bool isLoading = false;
-        bool isCheckingConfig = true;
-        String googleClientId = "";
-        String errorMessage = "";
-        String successMessage = "";
-
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            bool isLinked = shop.getLinkedEmail() != null;
-
-            void checkGoogleConfig() async {
-              try {
-                final response = await http
-                    .get(Uri.parse("${getApiBaseUrl()}/api/auth?action=client_id"))
-                    .timeout(const Duration(seconds: 4));
-                if (response.statusCode == 200) {
-                  final data = jsonDecode(response.body);
-                  googleClientId = data["clientId"] ??
-                      "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com";
-                } else {
-                  googleClientId =
-                      "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com";
-                }
-              } catch (_) {
-                googleClientId =
-                    "223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com";
-              }
-              if (context.mounted) {
-                setStateDialog(() => isCheckingConfig = false);
-              }
-            }
-
-            if (isCheckingConfig && !isLinked) {
-              checkGoogleConfig();
-            }
-
-            Future<void> handleGoogleSignIn() async {
-              if (googleClientId.isEmpty) {
-                setStateDialog(() {
-                  errorMessage = "Google Client ID is not configured.";
-                });
-                return;
-              }
-
-              setStateDialog(() {
-                isLoading = true;
-                errorMessage = "";
-                successMessage = "";
-              });
-
-              try {
-                final completer = Completer<String>();
-                triggerGoogleAuth(
-                  (String resultStr) {
-                    if (!completer.isCompleted) completer.complete(resultStr);
-                  },
-                  (String errorMsg) {
-                    if (!completer.isCompleted) completer.completeError(errorMsg);
-                  },
-                );
-
-                final resultStr = await completer.future;
-                final result = jsonDecode(resultStr);
-                final token = result["token"] ?? "";
-                final email = result["email"] ?? "";
-                final name = result["name"] ?? "";
-
-                await shop.loginAndSyncGoogle(token, email, name);
-                if (mounted) setState(() {});
-              } catch (e) {
-                setStateDialog(() {
-                  errorMessage = e.toString().replaceAll("Exception:", "").trim();
-                });
-              } finally {
-                if (context.mounted) {
-                  setStateDialog(() => isLoading = false);
-                }
-              }
-            }
-
-            if (isLinked) {
-              return AlertDialog(
-                backgroundColor: const Color(0xFF2C3E50),
-                title: const Text(
-                  "Linked Google Account",
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "Linked as: ${shop.getLinkedName() ?? 'Google User'}",
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      shop.getLinkedEmail() ?? "",
-                      style: const TextStyle(color: Colors.cyan, fontSize: 14),
-                    ),
-                    const SizedBox(height: 16),
-                    if (isLoading)
-                      const Center(
-                          child: CircularProgressIndicator(color: Colors.cyan))
-                    else if (errorMessage.isNotEmpty)
-                      Text(
-                        errorMessage,
-                        style: const TextStyle(
-                            color: Colors.redAccent, fontSize: 12),
-                      ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      shop.unlinkAccount();
-                      setStateDialog(() {});
-                    },
-                    child: const Text("Unlink",
-                        style: TextStyle(color: Colors.orangeAccent)),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (confirmContext) {
-                          return AlertDialog(
-                            backgroundColor: const Color(0xFF2C3E50),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            title: const Row(
-                              children: [
-                                Icon(Icons.warning_amber_rounded,
-                                    color: Colors.redAccent, size: 28),
-                                SizedBox(width: 10),
-                                Text(
-                                  "Delete Account?",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            content: const Text(
-                              "Are you sure you want to permanently delete your linked account and cloud save data? This action cannot be undone.",
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                                height: 1.4,
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(confirmContext),
-                                child: const Text("CANCEL",
-                                    style: TextStyle(
-                                        color: Colors.grey,
-                                        fontWeight: FontWeight.bold)),
-                              ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.redAccent,
-                                  foregroundColor: Colors.white,
-                                ),
-                                onPressed: () async {
-                                  Navigator.pop(confirmContext);
-                                  setStateDialog(() => isLoading = true);
-                                  await shop.deleteAccountAndCloudData();
-                                  setStateDialog(() => isLoading = false);
-                                },
-                                child: const Text("DELETE PERMANENTLY",
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          );
-                        },
-                      );
-                    },
-                    child: const Text("Delete Account",
-                        style: TextStyle(color: Colors.redAccent)),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text("Close",
-                        style: TextStyle(color: Colors.white)),
-                  ),
-                ],
-              );
-            }
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF2C3E50),
-              title: const Text(
-                "Link Google Account",
-                style:
-                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    "Link your Google account to sync coins, avatars, and stats across Web and Android.",
-                    style: TextStyle(
-                        color: Colors.white70, fontSize: 13, height: 1.4),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  if (isCheckingConfig || isLoading)
-                    const CircularProgressIndicator(color: Colors.cyan)
-                  else
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: Colors.black87,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
-                      ),
-                      icon: Image.asset(
-                        "assets/images/google_logo.png",
-                        width: 20,
-                        height: 20,
-                      ),
-                      label: const Text("Sign In with Google",
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      onPressed: handleGoogleSignIn,
-                    ),
-                  if (errorMessage.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      errorMessage,
-                      style: const TextStyle(
-                          color: Colors.redAccent, fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  if (successMessage.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      successMessage,
-                      style: const TextStyle(
-                          color: Colors.greenAccent, fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Cancel",
                       style: TextStyle(color: Colors.white)),
                 ),
               ],
@@ -3704,9 +3403,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   void _connectToGameRoom(GameController controller) {
     final shop = Shop.instance;
     final playerId = Uri.encodeComponent(shop.getPlayerId());
-    final email = Uri.encodeComponent(
-      shop.getLinkedEmail() ?? "anon_${shop.getPlayerId()}",
-    );
     final name = Uri.encodeComponent(shop.getDisplayName());
     final selectedAnimals = shop.getSelectedAnimals();
     final avatar = Uri.encodeComponent(
@@ -3718,7 +3414,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         controller.myPlayerIndex < 0 ? "auto" : "${controller.myPlayerIndex}";
 
     final wsUrl = getWsUrl(
-      "/api/ws/game?room=$room&playerIndex=$pIndexParam&playerId=$playerId&email=$email&name=$name&avatar=$avatar&mode=$mode&targetScore=${controller.targetScore}&clientVersion=${GameController.appVersion}",
+      "/api/ws/game?room=$room&playerIndex=$pIndexParam&playerId=$playerId&name=$name&avatar=$avatar&mode=$mode&targetScore=${controller.targetScore}&clientVersion=${GameController.appVersion}",
     );
 
     try {

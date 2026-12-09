@@ -52,7 +52,7 @@ Your available movement options are displayed on screen.
 - **Real-Time Online Multiplayer:** Low-latency peer matchmaking and custom room creation using WebSocket connections routed through Cloudflare Durable Objects.
 - **Single-Player vs AI:** Heuristic decision engine prioritizing captures, optimal shortcut routing, piece stacking, and defensive spacing.
 - **Local Pass & Play:** Multiplayer support on a single shared device.
-- **Google OAuth Authentication:** Secure account management and profile synchronization via Google Sign-In.
+- **Privacy-First Local Profiles:** No user accounts or Google Sign-In required — coins, unlocked avatars, daily quests, and career stats stay locally on your device, with an anonymous first-name-only leaderboard.
 - **In-Game Economy & Customization:** Earn coins through gameplay to unlock custom board skins, piece designs, and player avatars.
 - **Progressive Web App (PWA) & Mobile Cross-Platform:** Fluid 60 FPS performance on Web browsers, Android, iOS, Windows, macOS, and Linux.
 
@@ -63,24 +63,22 @@ Your available movement options are displayed on screen.
 ```text
 [ Flutter Client (Web / Android / iOS / Desktop) ]
        |                                |
-       | HTTPS (OAuth & REST)           | WebSockets (Real-time State)
+       | HTTPS (REST)                   | WebSockets (Real-time State)
        v                                v
 [ Cloudflare Pages / Functions ]    [ Cloudflare Durable Objects ]
-  - /api/auth.js (Google OAuth)       - YutLobby (Matchmaking Queue)
-  - /api/ws (WebSocket Proxy)         - YutGameRoom (Game State & Broadcasts)
-       |                                |
-       +------------+  +----------------+
-                    |  |
-                    v  v
-           [ Cloudflare D1 Database ]
-            (SQLite User & Stats DB)
+  - /api/leaderboard.js (Ranks)       - YutLobby (Matchmaking Queue)
+  - /api/async_games.js (Async)       - YutGameRoom (Game State & Broadcasts)
+  - /api/ws (WebSocket Proxy)
+       |
+       v
+[ Cloudflare D1 Database ]
+ (Anonymous Leaderboard & Async Matches)
 ```
 
 ### Technology Stack
 
 - **Client Application:** Flutter (Dart), Provider state management, HTML5/Canvas & Native graphics pipelines.
 - **Backend Services:** Cloudflare Workers, Cloudflare Pages Functions, Cloudflare Durable Objects (WebSocket state handling), Cloudflare D1 (Serverless SQLite).
-- **Authentication:** Google OAuth 2.0 API.
 - **Continuous Integration & Delivery:** GitHub Actions (Automated web builds, Android AAB keystore signing, deployment workflows).
 
 ---
@@ -100,7 +98,8 @@ Your available movement options are displayed on screen.
 │       └── index.js    # YutGameRoom and YutLobby Durable Object definitions
 ├── functions/          # Cloudflare Pages Functions API endpoints
 │   └── api/
-│       ├── auth.js     # Google Sign-In backend verification & account sync
+│       ├── leaderboard.js # First-name-only anonymous leaderboard
+│       ├── async_games.js # Turn-based async friend matches
 │       └── ws/         # Edge WebSocket connection dispatcher
 ├── app/                # Native Android module
 ├── wrangler.toml       # Cloudflare Pages configuration & D1/Durable Object bindings

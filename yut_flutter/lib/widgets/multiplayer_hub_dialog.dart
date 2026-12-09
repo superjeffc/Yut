@@ -33,6 +33,8 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   int _privateTargetScore = 4;
 
   final TextEditingController _joinAsyncCtrl = TextEditingController();
+  final TextEditingController _firstNameCtrl = TextEditingController();
+  bool _editingFirstName = false;
   bool _loadingAsync = false;
   String? _asyncError;
   List<Map<String, dynamic>> _asyncGames = [];
@@ -82,6 +84,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     _tabController.dispose();
     _joinRoomCtrl.dispose();
     _joinAsyncCtrl.dispose();
+    _firstNameCtrl.dispose();
     super.dispose();
   }
 
@@ -1078,13 +1081,145 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   }
 
   // --------------------------------------------------------------------------
-  // TAB 4: GLOBAL LEADERBOARD (D1)
+  // TAB 4: GLOBAL LEADERBOARD (FIRST NAME ONLY, NO ACCOUNTS)
   // --------------------------------------------------------------------------
+  Future<void> _saveLeaderboardFirstName() async {
+    final saved = Shop.instance.setFirstName(_firstNameCtrl.text);
+    _firstNameCtrl.text = saved;
+    setState(() => _editingFirstName = false);
+    await _loadLeaderboard();
+  }
+
   Widget _buildLeaderboardTab() {
-    final myId = Shop.instance.getPlayerId();
+    final shop = Shop.instance;
+    final myId = shop.getPlayerId();
+    final myDisplayName = shop.getDisplayName();
 
     return Column(
       children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1A2630),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _editingFirstName
+                  ? Colors.cyanAccent.withValues(alpha: 0.65)
+                  : Colors.white12,
+            ),
+          ),
+          child: _editingFirstName
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 34,
+                        child: TextField(
+                          controller: _firstNameCtrl,
+                          autofocus: true,
+                          maxLength: 16,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: "First name only",
+                            hintStyle: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 12,
+                            ),
+                            counterText: "",
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFF121C24),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                          onSubmitted: (_) => _saveLeaderboardFirstName(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 34,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF56AFC1),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: _saveLeaderboardFirstName,
+                        child: const Text(
+                          "SAVE",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    const Icon(Icons.badge_outlined,
+                        color: Colors.cyanAccent, size: 17),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        "First Name: $myDisplayName",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        _firstNameCtrl.text =
+                            shop.hasCustomFirstName() ? myDisplayName : "";
+                        setState(() => _editingFirstName = true);
+                      },
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.edit,
+                                color: Colors.cyanAccent, size: 14),
+                            SizedBox(width: 3),
+                            Text(
+                              "Edit",
+                              style: TextStyle(
+                                color: Colors.cyanAccent,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
         if (_myLeaderboardEntry != null)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
@@ -1167,7 +1302,9 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                           itemCount: _leaderboardEntries.length,
                           itemBuilder: (ctx, i) {
                             final row = _leaderboardEntries[i];
-                            final isMe = row["player_id"] == myId;
+                            final isMe = row["is_me"] == true ||
+                                (row["player_id"] != null &&
+                                    row["player_id"] == myId);
                             final avatar = (row["avatar"] ?? "Seal").toString();
 
                             return Container(

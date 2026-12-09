@@ -54,7 +54,6 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
         ? "0%"
         : "${((totalWins / totalGames) * 100).round()}%";
     final selectedAvatar = shop.getSelectedAnimals().first;
-    final isLinked = shop.getLinkedEmail() != null;
 
     return AlertDialog(
       backgroundColor: const Color(0xFF243442),
@@ -74,20 +73,21 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: _editingName && !isLinked
+            child: _editingName
                 ? TextField(
                     controller: _nameCtrl,
                     autofocus: true,
-                    maxLength: 18,
+                    maxLength: 16,
                     style: const TextStyle(color: Colors.white, fontSize: 15),
                     decoration: const InputDecoration(
                       isDense: true,
                       counterText: "",
-                      hintText: "Nickname",
+                      hintText: "First name",
                       hintStyle: TextStyle(color: Colors.white54),
                     ),
                     onSubmitted: (val) {
-                      shop.setGuestDisplayName(val);
+                      final saved = shop.setFirstName(val);
+                      _nameCtrl.text = saved;
                       shop.submitLeaderboardEntry();
                       setState(() => _editingName = false);
                     },
@@ -110,27 +110,29 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                               ),
                             ),
                           ),
-                          if (!isLinked)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => setState(() => _editingName = true),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.edit,
-                                  color: Colors.cyanAccent,
-                                  size: 15,
-                                ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              _nameCtrl.text = shop.hasCustomFirstName()
+                                  ? shop.getDisplayName()
+                                  : "";
+                              setState(() => _editingName = true);
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.edit,
+                                color: Colors.cyanAccent,
+                                size: 15,
                               ),
                             ),
+                          ),
                         ],
                       ),
-                      Text(
-                        isLinked ? "Cloud Synced" : "Guest Profile",
+                      const Text(
+                        "Local Profile • First Name",
                         style: TextStyle(
-                          color: isLinked
-                              ? Colors.greenAccent
-                              : Colors.white54,
+                          color: Colors.white54,
                           fontSize: 11,
                         ),
                       ),
@@ -172,17 +174,18 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_editingName && !isLinked)
+              if (_editingName)
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () {
-                      shop.setGuestDisplayName(_nameCtrl.text);
+                      final saved = shop.setFirstName(_nameCtrl.text);
+                      _nameCtrl.text = saved;
                       shop.submitLeaderboardEntry();
                       setState(() => _editingName = false);
                     },
                     child: const Text(
-                      "Save Nickname",
+                      "Save First Name",
                       style: TextStyle(color: Colors.cyanAccent),
                     ),
                   ),

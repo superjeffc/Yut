@@ -106,6 +106,22 @@ class Shop {
         _prefs!.setString("guest_player_id", id);
       }
 
+      // Clean up any legacy Google account keys from older app versions,
+      // preserving only the user's first name locally if they haven't set one.
+      final legacyLinkedName = _prefs!.getString("linked_name");
+      final existingGuestName = _prefs!.getString("guest_display_name");
+      if ((existingGuestName == null || existingGuestName.trim().isEmpty) &&
+          legacyLinkedName != null &&
+          legacyLinkedName.trim().isNotEmpty) {
+        final firstName = sanitizeFirstName(legacyLinkedName);
+        if (firstName.isNotEmpty) {
+          _prefs!.setString("guest_display_name", firstName);
+        }
+      }
+      _prefs!.remove("linked_email");
+      _prefs!.remove("linked_name");
+      _prefs!.remove("linked_token");
+
       playerAnimals = _prefs!.getString("animals") ?? "Seal Penguin";
       lastSavedAnimals = playerAnimals;
     } catch (e) {
@@ -208,11 +224,26 @@ class Shop {
   }
 
   // ============================================================================
-  // PLAYER IDENTITY & PREFERENCES
+  // PLAYER IDENTITY & PREFERENCES (LOCAL ONLY, FIRST NAME ONLY)
   // ============================================================================
+  static String sanitizeFirstName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed.contains('@')) return "";
+    final legacyPlayer = RegExp(r'^Player\s+(\d{1,6})$', caseSensitive: false)
+        .firstMatch(trimmed);
+    if (legacyPlayer != null) {
+      return "Player${legacyPlayer.group(1)}";
+    }
+    final firstWord = trimmed.split(RegExp(r'\s+')).first;
+    final cleaned = firstWord.replaceAll(
+      RegExp(r"[^\p{L}\p{N}'-]", unicode: true),
+      "",
+    );
+    if (cleaned.isEmpty) return "";
+    return cleaned.length > 16 ? cleaned.substring(0, 16) : cleaned;
+  }
+
   String getPlayerId() {
-    final linked = getLinkedEmail();
-    if (linked != null && linked.isNotEmpty) return linked;
     String? guestId = _getString("guest_player_id");
     if (guestId == null || guestId.isEmpty) {
       guestId = "guest_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}";
@@ -221,21 +252,27 @@ class Shop {
     return guestId;
   }
 
+  bool hasCustomFirstName() =>
+      sanitizeFirstName(_getString("guest_display_name") ?? "").isNotEmpty;
+
   String getDisplayName() {
-    final linked = getLinkedName();
-    if (linked != null && linked.isNotEmpty) return linked;
-    final custom = _getString("guest_display_name");
-    if (custom != null && custom.trim().isNotEmpty) return custom.trim();
+    final custom = sanitizeFirstName(_getString("guest_display_name") ?? "");
+    if (custom.isNotEmpty) return custom;
     final pid = getPlayerId();
     final suffix = pid.length >= 4 ? pid.substring(pid.length - 4) : "1000";
-    return "Player $suffix";
+    return "Player$suffix";
+  }
+
+  String setFirstName(String name) {
+    final clean = sanitizeFirstName(name);
+    if (clean.isNotEmpty) {
+      _setString("guest_display_name", clean);
+    }
+    return getDisplayName();
   }
 
   void setGuestDisplayName(String name) {
-    final clean = name.trim();
-    if (clean.isNotEmpty) {
-      _setString("guest_display_name", clean.length > 20 ? clean.substring(0, 20) : clean);
-    }
+    setFirstName(name);
   }
 
   bool getSoundEnabled() => _getBool("sound", true);
@@ -257,12 +294,9 @@ class Shop {
   // ============================================================================
   int getCoins() => _getInt("coins", 0);
 
-  void addCoins(int amount, {bool sync = false}) {
+  void addCoins(int amount) {
     int newValue = getCoins() + amount;
     _setInt("coins", newValue);
-    if (sync) {
-      syncWithCloud();
-    }
   }
 
   bool isUnlocked(String animal) {
@@ -277,7 +311,6 @@ class Shop {
     if (coins >= cost && !isUnlocked(animal)) {
       _setInt(animal, 1);
       _setInt("coins", coins - cost);
-      syncWithCloud(coinsSpent: true);
       return true;
     }
     return false;
@@ -346,17 +379,14 @@ class Shop {
 
   void incrementGames() {
     _setInt("games", getGames() + 1);
-    syncWithCloud();
   }
 
   void incrementWins() {
     _setInt("wins", getWins() + 1);
-    syncWithCloud();
   }
 
   void incrementLosses() {
     _setInt("losses", getLosses() + 1);
-    syncWithCloud();
   }
 
   void recordMatchResult({
@@ -396,7 +426,6 @@ class Shop {
     }
 
     recordQuestProgress("play_matches");
-    syncWithCloud();
     submitLeaderboardEntry();
   }
 
@@ -450,7 +479,7 @@ class Shop {
     if (!canClaimQuest(questId)) return 0;
     final quest = dailyQuests.firstWhere((q) => q.id == questId);
     _setBool("quest_claimed_$questId", true);
-    addCoins(quest.rewardCoins, sync: true);
+    addCoins(quest.rewardCoins);
     return quest.rewardCoins;
   }
 
@@ -463,144 +492,9 @@ class Shop {
     return count;
   }
 
-  // ============================================================================
-  // ACCOUNT LINKING & CLOUD SYNC
-  // ============================================================================
-  String? getLinkedEmail() => _getString("linked_email");
-
-  String? getLinkedName() {
-    final rawName = _getString("linked_name");
-    if (rawName == null || rawName.isEmpty) return null;
-    return rawName.trim().split(RegExp(r'\s+')).first;
-  }
-
-  String? getLinkedToken() => _getString("linked_token");
-
-  void linkAccount(String email, String name, String token) {
-    _setString("linked_email", email);
-    _setString("linked_name", name);
-    _setString("linked_token", token);
-  }
-
-  void unlinkAccount() {
-    _fallbackStorage.remove("linked_email");
-    _fallbackStorage.remove("linked_name");
-    _fallbackStorage.remove("linked_token");
-    if (_prefs != null) {
-      try {
-        _prefs!.remove("linked_email");
-        _prefs!.remove("linked_name");
-        _prefs!.remove("linked_token");
-      } catch (_) {}
-    }
-  }
-
   String _getApiUrl(String path) {
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
     return "${getApiBaseUrl()}$path";
-  }
-
-  Future<bool> deleteAccountAndCloudData() async {
-    String? email = getLinkedEmail();
-    unlinkAccount();
-
-    if (email != null && email.isNotEmpty) {
-      try {
-        await http
-            .post(
-              Uri.parse(_getApiUrl("/api/auth?action=delete_account")),
-              headers: {"Content-Type": "application/json"},
-              body: jsonEncode({"email": email}),
-            )
-            .timeout(const Duration(seconds: 5));
-        return true;
-      } catch (_) {}
-    }
-    return true;
-  }
-
-  Future<bool> syncWithCloud({bool coinsSpent = false}) async {
-    String? token = getLinkedToken();
-    if (token == null) return false;
-
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_getApiUrl("/api/auth?action=google")),
-            headers: {"Content-Type": "application/json"},
-            body: jsonEncode({
-              "token": token,
-              "coins": getCoins(),
-              "coinsSpent": coinsSpent,
-              "unlockedAnimals": getUnlockedAvatars().join(" "),
-              "games": getGames(),
-              "wins": getWins(),
-              "losses": getLosses(),
-              "onlineGames": getOnlineGames(),
-              "onlineWins": getOnlineWins(),
-              "onlineLosses": getOnlineLosses(),
-            }),
-          )
-          .timeout(const Duration(seconds: 5));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data["success"] == true) {
-          _applyCloudPayload(data);
-          return true;
-        }
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  Future<bool> loginAndSyncGoogle(String token, String email, String name) async {
-    final response = await http
-        .post(
-          Uri.parse(_getApiUrl("/api/auth?action=google")),
-          headers: {"Content-Type": "application/json"},
-          body: jsonEncode({
-            "token": token,
-            "coins": getCoins(),
-            "unlockedAnimals": getUnlockedAvatars().join(" "),
-            "games": getGames(),
-            "wins": getWins(),
-            "losses": getLosses(),
-            "onlineGames": getOnlineGames(),
-            "onlineWins": getOnlineWins(),
-            "onlineLosses": getOnlineLosses(),
-          }),
-        )
-        .timeout(const Duration(seconds: 5));
-
-    final data = jsonDecode(response.body);
-    if (response.statusCode == 200 && data["success"] == true) {
-      linkAccount(email, name, token);
-      _applyCloudPayload(data);
-      submitLeaderboardEntry();
-      return true;
-    } else {
-      throw Exception(data["error"] ?? "Authentication failed");
-    }
-  }
-
-  void _applyCloudPayload(Map<String, dynamic> data) {
-    _setInt("coins", data["coins"] ?? getCoins());
-    _setInt("games", data["games"] ?? getGames());
-    _setInt("wins", data["wins"] ?? getWins());
-    _setInt("losses", data["losses"] ?? getLosses());
-    if (data["onlineGames"] != null) _setInt("online_games", data["onlineGames"]);
-    if (data["onlineWins"] != null) _setInt("online_wins", data["onlineWins"]);
-    if (data["onlineLosses"] != null) _setInt("online_losses", data["onlineLosses"]);
-
-    String remoteAnimalsStr = data["unlockedAnimals"] ?? "Seal Penguin";
-    var remoteAnimalsList =
-        remoteAnimalsStr.split(" ").where((s) => s.isNotEmpty).toList();
-    for (var animal in remoteAnimalsList) {
-      if (costs.containsKey(animal)) {
-        _setInt(animal, 1);
-      }
-    }
   }
 
   // ============================================================================

@@ -222,10 +222,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.text("New Turn-Based Match"), findsOneWidget);
 
-        // Tab 4: Leaderboard
+        // Tab 4: Leaderboard (verify First Name bar + inline edit zero overflow!)
         await tester.tap(find.text("Ranks"));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining("First Name:"), findsOneWidget);
+        await tester.tap(find.text("Edit"));
+        await tester.pump();
+        expect(find.text("SAVE"), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
       });

@@ -166,6 +166,21 @@ void main() {
       expect(shop.getCoins(), beforeCoins + 10);
       expect(shop.canClaimQuest("captures"), isFalse);
     });
+
+    test('First-name sanitizer strips last names, rejects emails, and preserves Unicode', () {
+      expect(Shop.sanitizeFirstName("Jeff Chan"), "Jeff");
+      expect(Shop.sanitizeFirstName("  Alice   Smith  "), "Alice");
+      expect(Shop.sanitizeFirstName("jeff@example.com"), "");
+      expect(Shop.sanitizeFirstName("Player 1393"), "Player1393");
+      expect(Shop.sanitizeFirstName("민수 김"), "민수");
+      expect(Shop.sanitizeFirstName("Mary-Jane Watson"), "Mary-Jane");
+
+      final shop = Shop.instance;
+      expect(shop.getPlayerId().contains("@"), isFalse);
+      expect(shop.setFirstName("Jeffrey Chan"), "Jeffrey");
+      expect(shop.getDisplayName(), "Jeffrey");
+      expect(shop.setFirstName("user@domain.com"), "Jeffrey");
+    });
   });
 
   group('Widget Rendering & Mobile Layout', () {

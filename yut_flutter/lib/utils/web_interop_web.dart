@@ -33,29 +33,6 @@ void openExternalUrl(String url) {
   } catch (_) {}
 }
 
-void triggerGoogleAuth(
-  void Function(String) onSuccess,
-  void Function(String) onError,
-) {
-  try {
-    final JSFunction successCallback = ((JSString resultStr) {
-      onSuccess(resultStr.toDart);
-    }).toJS;
-    final JSFunction errorCallback = ((JSString errorMsg) {
-      onError(errorMsg.toDart);
-    }).toJS;
-    _window.callMethod(
-      'triggerGoogleAuth'.toJS,
-      '223698446706-nf21ero1897j813o81db0nsmsrhavojs.apps.googleusercontent.com'
-          .toJS,
-      successCallback,
-      errorCallback,
-    );
-  } catch (e) {
-    onError(e.toString());
-  }
-}
-
 void reloadPage() {
   try {
     final loc = _window.getProperty('location'.toJS) as JSObject?;

@@ -90,14 +90,11 @@ class MatchmakingService extends ChangeNotifier {
 
     final shop = Shop.instance;
     final playerId = Uri.encodeComponent(shop.getPlayerId());
-    final email = Uri.encodeComponent(
-      shop.getLinkedEmail() ?? "guest_${shop.getPlayerId()}",
-    );
     final name = Uri.encodeComponent(shop.getDisplayName());
     final avatar = Uri.encodeComponent(shop.getSelectedAnimals().first);
 
     final wsUrl = getWsUrl(
-      "/api/ws/lobby?playerId=$playerId&email=$email&name=$name&avatar=$avatar&clientVersion=${GameController.appVersion}",
+      "/api/ws/lobby?playerId=$playerId&name=$name&avatar=$avatar&clientVersion=${GameController.appVersion}",
     );
 
     try {

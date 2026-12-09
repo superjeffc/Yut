@@ -6,6 +6,33 @@ const CORS_HEADERS = {
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+function sanitizeFirstName(raw, fallback = "Player") {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed.includes("@")) return fallback;
+  const legacyPlayerMatch = trimmed.match(/^Player\s+(\d{1,6})$/i);
+  if (legacyPlayerMatch) {
+    return `Player${legacyPlayerMatch[1]}`;
+  }
+  const firstWord = trimmed.split(/\s+/)[0] || "";
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
+  return cleaned || fallback;
+}
+
+async function sanitizePlayerId(raw) {
+  const trimmed = String(raw || "").trim().slice(0, 80);
+  if (!trimmed) return "";
+  if (trimmed.includes("@")) {
+    const bytes = new TextEncoder().encode(trimmed.toLowerCase());
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const hex = Array.from(new Uint8Array(digest))
+      .slice(0, 8)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return `anon_${hex}`;
+  }
+  return trimmed;
+}
+
 function generateCode(len = 6) {
   let out = "";
   for (let i = 0; i < len; i++) {
@@ -63,10 +90,10 @@ function serializeGame(row) {
   return {
     code: row.code,
     p1Id: row.p1_id,
-    p1Name: row.p1_name,
+    p1Name: sanitizeFirstName(row.p1_name, "Player"),
     p1Avatar: row.p1_avatar,
     p2Id: row.p2_id,
-    p2Name: row.p2_name,
+    p2Name: row.p2_name ? sanitizeFirstName(row.p2_name, "Player") : null,
     p2Avatar: row.p2_avatar,
     turn: row.turn,
     version: row.version,
@@ -101,7 +128,7 @@ export async function onRequest(context) {
     await ensureAsyncGamesTable(db);
 
     if (request.method === "GET" && action === "list") {
-      const playerId = url.searchParams.get("playerId") || "";
+      const playerId = await sanitizePlayerId(url.searchParams.get("playerId") || "");
       if (!playerId) {
         return new Response(JSON.stringify({ games: [] }), {
           headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
@@ -158,8 +185,8 @@ export async function onRequest(context) {
     const body = await request.json();
 
     if (action === "create") {
-      const playerId = String(body.playerId || "").trim();
-      const name = String(body.name || "Player 1").trim().slice(0, 24) || "Player 1";
+      const playerId = await sanitizePlayerId(body.playerId || "");
+      const name = sanitizeFirstName(body.name, "Player");
       const avatar = String(body.avatar || "Seal").trim().slice(0, 24) || "Seal";
       const targetScore = body.targetScore === 3 ? 3 : 4;
 
@@ -212,8 +239,8 @@ export async function onRequest(context) {
 
     if (action === "join") {
       const code = String(body.code || "").trim().toUpperCase();
-      const playerId = String(body.playerId || "").trim();
-      const name = String(body.name || "Player 2").trim().slice(0, 24) || "Player 2";
+      const playerId = await sanitizePlayerId(body.playerId || "");
+      const name = sanitizeFirstName(body.name, "Player");
       let avatar = String(body.avatar || "Penguin").trim().slice(0, 24) || "Penguin";
 
       if (!code || !playerId) {
@@ -274,7 +301,7 @@ export async function onRequest(context) {
 
     if (action === "submit_turn") {
       const code = String(body.code || "").trim().toUpperCase();
-      const playerId = String(body.playerId || "").trim();
+      const playerId = await sanitizePlayerId(body.playerId || "");
       const expectedVersion = parseInt(body.version || "0", 10);
       const nextState = body.state;
       const summary = String(body.summary || "").trim().slice(0, 140);
@@ -359,7 +386,7 @@ export async function onRequest(context) {
 
     if (action === "forfeit") {
       const code = String(body.code || "").trim().toUpperCase();
-      const playerId = String(body.playerId || "").trim();
+      const playerId = await sanitizePlayerId(body.playerId || "");
       const row = await db
         .prepare("SELECT * FROM async_games WHERE code = ?")
         .bind(code)

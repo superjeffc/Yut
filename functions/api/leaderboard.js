@@ -4,6 +4,52 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
+function sanitizeFirstName(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed.includes("@")) return "Player";
+  // Legacy default names like "Player 1393" -> compact single token "Player1393"
+  const legacyPlayerMatch = trimmed.match(/^Player\s+(\d{1,6})$/i);
+  if (legacyPlayerMatch) {
+    return `Player${legacyPlayerMatch[1]}`;
+  }
+  const firstWord = trimmed.split(/\s+/)[0] || "";
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
+  return cleaned || "Player";
+}
+
+async function sanitizePlayerId(raw) {
+  const trimmed = String(raw || "").trim().slice(0, 80);
+  if (!trimmed) return "";
+  // Never store or match raw email addresses even if sent by an outdated client
+  if (trimmed.includes("@")) {
+    const bytes = new TextEncoder().encode(trimmed.toLowerCase());
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const hex = Array.from(new Uint8Array(digest))
+      .slice(0, 8)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return `anon_${hex}`;
+  }
+  return trimmed;
+}
+
+function toPublicEntry(row, requesterId = "") {
+  if (!row) return null;
+  return {
+    name: sanitizeFirstName(row.name),
+    avatar: String(row.avatar || "Seal").trim().slice(0, 24) || "Seal",
+    rating: row.rating ?? 1000,
+    online_wins: row.online_wins ?? 0,
+    online_losses: row.online_losses ?? 0,
+    ai_wins: row.ai_wins ?? 0,
+    ai_hard_wins: row.ai_hard_wins ?? 0,
+    total_wins: row.total_wins ?? 0,
+    best_streak: row.best_streak ?? 0,
+    updated_at: row.updated_at ?? 0,
+    is_me: Boolean(requesterId && row.player_id === requesterId),
+  };
+}
+
 async function ensureLeaderboardTable(db) {
   await db
     .prepare(
@@ -56,7 +102,7 @@ export async function onRequest(context) {
     await ensureLeaderboardTable(db);
 
     if (request.method === "GET") {
-      const playerId = url.searchParams.get("playerId") || "";
+      const playerId = await sanitizePlayerId(url.searchParams.get("playerId") || "");
       const limit = Math.min(50, Math.max(5, parseInt(url.searchParams.get("limit") || "25", 10)));
 
       const topRes = await db
@@ -69,23 +115,28 @@ export async function onRequest(context) {
         .bind(limit)
         .all();
 
+      const entries = (topRes.results || []).map((row) =>
+        toPublicEntry(row, playerId)
+      );
+
       let myEntry = null;
       let myRank = null;
 
       if (playerId) {
-        myEntry = await db
+        const rawMyEntry = await db
           .prepare("SELECT * FROM leaderboard_entries WHERE player_id = ?")
           .bind(playerId)
           .first();
 
-        if (myEntry) {
+        if (rawMyEntry) {
+          myEntry = toPublicEntry(rawMyEntry, playerId);
           const rankRow = await db
             .prepare(
               `SELECT COUNT(*) + 1 AS rank
                FROM leaderboard_entries
                WHERE rating > ? OR (rating = ? AND total_wins > ?)`
             )
-            .bind(myEntry.rating, myEntry.rating, myEntry.total_wins)
+            .bind(rawMyEntry.rating, rawMyEntry.rating, rawMyEntry.total_wins)
             .first();
           myRank = rankRow?.rank ?? null;
         }
@@ -93,7 +144,7 @@ export async function onRequest(context) {
 
       return new Response(
         JSON.stringify({
-          entries: topRes.results || [],
+          entries,
           myEntry,
           myRank,
         }),
@@ -103,8 +154,8 @@ export async function onRequest(context) {
 
     if (request.method === "POST") {
       const body = await request.json();
-      const playerId = String(body.playerId || "").trim().slice(0, 80);
-      const name = String(body.name || "Player").trim().slice(0, 24) || "Player";
+      const playerId = await sanitizePlayerId(body.playerId || "");
+      const name = sanitizeFirstName(body.name);
       const avatar = String(body.avatar || "Seal").trim().slice(0, 24) || "Seal";
 
       if (!playerId) {
@@ -160,7 +211,7 @@ export async function onRequest(context) {
         .run();
 
       return new Response(
-        JSON.stringify({ success: true, rating, totalWins }),
+        JSON.stringify({ success: true, name, rating, totalWins }),
         { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
       );
     }

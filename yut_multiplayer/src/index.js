@@ -50,13 +50,31 @@ function generateRoomId() {
   return "room_" + Math.random().toString(36).substring(2, 10);
 }
 
+function sanitizeFirstName(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed.includes("@")) return "Player";
+  const legacyPlayerMatch = trimmed.match(/^Player\s+(\d{1,6})$/i);
+  if (legacyPlayerMatch) {
+    return `Player${legacyPlayerMatch[1]}`;
+  }
+  const firstWord = trimmed.split(/\s+/)[0] || "";
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
+  return cleaned || "Player";
+}
+
+function sanitizePlayerId(raw) {
+  const trimmed = String(raw || "").trim().slice(0, 80);
+  if (!trimmed || trimmed.includes("@")) return "";
+  return trimmed;
+}
+
 // ============================================================================
 // Matchmaking Queue Lobby Singleton
 // ============================================================================
 export class YutLobby extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.queue = []; // [{ ws, playerId, email, name, avatar, joinedAt, lastSeen }]
+    this.queue = []; // [{ ws, playerId, name, avatar, joinedAt, lastSeen }]
     this.recentMatches = []; // timestamps of matches formed in the last 12 minutes
     this.heartbeatTimer = null;
   }
@@ -170,9 +188,8 @@ export class YutLobby extends DurableObject {
     const [client, server] = Object.values(pair);
 
     const clientVersion = url.searchParams.get("clientVersion") || "1.0.0";
-    const email = url.searchParams.get("email") || "";
-    const playerId = url.searchParams.get("playerId") || email || `anon_${Math.random().toString(36).slice(2, 10)}`;
-    const name = url.searchParams.get("name") || "Player";
+    const playerId = sanitizePlayerId(url.searchParams.get("playerId")) || `anon_${Math.random().toString(36).slice(2, 10)}`;
+    const name = sanitizeFirstName(url.searchParams.get("name"));
     const avatar = url.searchParams.get("avatar") || "Seal";
 
     server.accept();
@@ -191,20 +208,15 @@ export class YutLobby extends DurableObject {
 
     // Remove stale duplicate socket from the same player
     for (const existing of [...this.queue]) {
-      if (
-        (playerId && existing.playerId === playerId) ||
-        (email && !email.startsWith("guest_") && existing.email === email)
-      ) {
+      if (playerId && existing.playerId === playerId) {
         try { existing.ws.close(); } catch (_) {}
         this.queue = this.queue.filter((e) => e !== existing);
       }
     }
 
-    // Find an eligible waiting opponent (not same player/email)
+    // Find an eligible waiting opponent (not same player)
     const oppIndex = this.queue.findIndex(
-      (entry) =>
-        entry.playerId !== playerId &&
-        (!email || email.startsWith("guest_") || entry.email !== email)
+      (entry) => entry.playerId !== playerId
     );
 
     if (oppIndex !== -1) {
@@ -222,7 +234,7 @@ export class YutLobby extends DurableObject {
       if (!p1Sent) {
         // Opponent socket died right before matching; enqueue current player instead
         try { p1.ws.close(); } catch (_) {}
-        this._enqueuePlayer(server, { playerId, email, name, avatar });
+        this._enqueuePlayer(server, { playerId, name, avatar });
       } else {
         try { p1.ws.close(); } catch (_) {}
         safeSend(server, {
@@ -235,7 +247,7 @@ export class YutLobby extends DurableObject {
         this._broadcastLobbyStatus();
       }
     } else {
-      this._enqueuePlayer(server, { playerId, email, name, avatar });
+      this._enqueuePlayer(server, { playerId, name, avatar });
     }
 
     return new Response(null, {
@@ -248,7 +260,6 @@ export class YutLobby extends DurableObject {
     const entry = {
       ws: server,
       playerId: info.playerId,
-      email: info.email,
       name: info.name,
       avatar: info.avatar,
       joinedAt: Date.now(),
@@ -532,9 +543,8 @@ export class YutGameRoom extends DurableObject {
     const roomParam = url.searchParams.get("room") || "";
     const mode = url.searchParams.get("mode") || "quick";
     const rawPlayerIndex = url.searchParams.get("playerIndex") || "auto";
-    const email = url.searchParams.get("email") || "";
-    const playerId = url.searchParams.get("playerId") || email || "";
-    const name = url.searchParams.get("name") || "Player";
+    const playerId = sanitizePlayerId(url.searchParams.get("playerId"));
+    const name = sanitizeFirstName(url.searchParams.get("name"));
     const avatar = url.searchParams.get("avatar") || "Seal";
     const targetScoreParam = parseInt(url.searchParams.get("targetScore") || "4", 10);
 
@@ -613,7 +623,6 @@ export class YutGameRoom extends DurableObject {
       this.players[seat] = {
         ws: server,
         playerId: playerId || `seat_${seat}_${Date.now()}`,
-        email,
         name,
         avatar,
         lastSeen: Date.now(),
