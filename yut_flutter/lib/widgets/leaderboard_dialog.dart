@@ -176,7 +176,7 @@ class LeaderboardViewState extends State<LeaderboardView> {
                             fontWeight: FontWeight.bold,
                           ),
                           decoration: InputDecoration(
-                            hintText: "First name only",
+                            hintText: "Username",
                             hintStyle: const TextStyle(
                               color: Colors.white38,
                               fontSize: 12,
@@ -229,7 +229,7 @@ class LeaderboardViewState extends State<LeaderboardView> {
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        "First Name: $myDisplayName",
+                        "Username: $myDisplayName",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

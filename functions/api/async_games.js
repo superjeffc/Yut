@@ -15,7 +15,7 @@ function sanitizeFirstName(raw, fallback = "Player") {
     return `Player${legacyPlayerMatch[1]}`;
   }
   const firstWord = trimmed.split(/\s+/)[0] || "";
-  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}_'-]/gu, "").slice(0, 16);
   return cleaned || fallback;
 }
 

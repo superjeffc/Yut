@@ -236,7 +236,7 @@ class Shop {
     }
     final firstWord = trimmed.split(RegExp(r'\s+')).first;
     final cleaned = firstWord.replaceAll(
-      RegExp(r"[^\p{L}\p{N}'-]", unicode: true),
+      RegExp(r"[^\p{L}\p{N}_'-]", unicode: true),
       "",
     );
     if (cleaned.isEmpty) return "";

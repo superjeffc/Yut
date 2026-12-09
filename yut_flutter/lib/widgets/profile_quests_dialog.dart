@@ -83,7 +83,7 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                     decoration: const InputDecoration(
                       isDense: true,
                       counterText: "",
-                      hintText: "First name",
+                      hintText: "Username",
                       hintStyle: TextStyle(color: Colors.white54),
                     ),
                     onSubmitted: (val) {
@@ -132,8 +132,8 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       ),
                       Text(
                         shop.isSyncEnabled()
-                            ? "Synced via Key • First Name"
-                            : "Local Profile • First Name",
+                            ? "Synced via Key"
+                            : "Local Profile",
                         style: TextStyle(
                           color: shop.isSyncEnabled()
                               ? Colors.greenAccent
@@ -190,7 +190,7 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
                       setState(() => _editingName = false);
                     },
                     child: const Text(
-                      "Save First Name",
+                      "Save Username",
                       style: TextStyle(color: Colors.cyanAccent),
                     ),
                   ),

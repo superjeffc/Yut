@@ -69,7 +69,7 @@ function sanitizeFirstName(raw) {
     return "";
   }
   const firstWord = trimmed.split(/\s+/)[0] || "";
-  const cleaned = firstWord.replace(/[^\p{L}\p{N}'-]/gu, "").slice(0, 16);
+  const cleaned = firstWord.replace(/[^\p{L}\p{N}_'-]/gu, "").slice(0, 16);
   return cleaned;
 }
 
