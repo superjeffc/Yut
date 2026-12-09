@@ -1094,6 +1094,11 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     final shop = Shop.instance;
     final myId = shop.getPlayerId();
     final myDisplayName = shop.getDisplayName();
+    final isMeInTopList = _leaderboardEntries.any(
+      (row) =>
+          row["is_me"] == true ||
+          (row["player_id"] != null && row["player_id"] == myId),
+    );
 
     return Column(
       children: [
@@ -1220,7 +1225,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   ],
                 ),
         ),
-        if (_myLeaderboardEntry != null)
+        if (_myLeaderboardEntry != null && !isMeInTopList)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
@@ -1318,6 +1323,12 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                                     ? const Color(0xFF284255)
                                     : const Color(0xFF1A2630),
                                 borderRadius: BorderRadius.circular(10),
+                                border: isMe
+                                    ? Border.all(
+                                        color: Colors.cyanAccent
+                                            .withValues(alpha: 0.45),
+                                      )
+                                    : null,
                               ),
                               child: Row(
                                 children: [
@@ -1361,11 +1372,13 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          (row["name"] ?? "Player").toString(),
+                                          "${row["name"] ?? "Player"}${isMe ? " (You)" : ""}",
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: isMe
+                                                ? Colors.cyanAccent
+                                                : Colors.white,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 13,
                                           ),

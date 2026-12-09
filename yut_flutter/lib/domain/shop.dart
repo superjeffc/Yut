@@ -760,8 +760,9 @@ class Shop {
 
   Future<Map<String, dynamic>> fetchLeaderboard() async {
     final pid = Uri.encodeComponent(getPlayerId());
+    final ts = DateTime.now().millisecondsSinceEpoch;
     final res = await http
-        .get(Uri.parse(_getApiUrl("/api/leaderboard?playerId=$pid")))
+        .get(Uri.parse(_getApiUrl("/api/leaderboard?playerId=$pid&t=$ts")))
         .timeout(const Duration(seconds: 5));
     if (res.statusCode == 200) {
       return jsonDecode(res.body) as Map<String, dynamic>;
