@@ -14,6 +14,7 @@ import 'domain/shop.dart';
 import 'domain/sound_service.dart';
 import 'utils/web_interop.dart';
 import 'widgets/emote_bar.dart';
+import 'widgets/leaderboard_dialog.dart';
 import 'widgets/match_found_banner.dart';
 import 'widgets/move_path_painter.dart';
 import 'widgets/multiplayer_hub_dialog.dart';
@@ -639,17 +640,35 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                             compact: compact,
                                           ),
                                           const SizedBox(height: 12),
-                                          _menuButton(
-                                            "STATS & QUESTS",
-                                            () => showProfileAndQuestsDialog(
-                                              context,
-                                              onCoinsChanged: () =>
-                                                  setState(() {}),
-                                            ),
-                                            badgeText: unclaimedQuests > 0
-                                                ? "$unclaimedQuests NEW"
-                                                : null,
-                                            compact: compact,
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _menuButton(
+                                                  "QUESTS",
+                                                  () =>
+                                                      showProfileAndQuestsDialog(
+                                                    context,
+                                                    onCoinsChanged: () =>
+                                                        setState(() {}),
+                                                  ),
+                                                  badgeText: unclaimedQuests > 0
+                                                      ? "$unclaimedQuests"
+                                                      : null,
+                                                  fontSize: compact ? 13.5 : 15,
+                                                  compact: compact,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _menuButton(
+                                                  "LEADERBOARD",
+                                                  () => showLeaderboardDialog(
+                                                      context),
+                                                  fontSize: compact ? 13.5 : 15,
+                                                  compact: compact,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                           const SizedBox(height: 12),
                                           Row(

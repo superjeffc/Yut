@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
+import 'leaderboard_dialog.dart';
 
 void showProfileAndQuestsDialog(
   BuildContext context, {
@@ -406,6 +407,22 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          onPressed: () {
+            SoundService.instance.play("tap");
+            Navigator.pop(context);
+            showLeaderboardDialog(context);
+          },
+          icon: const Icon(Icons.leaderboard,
+              color: Colors.amberAccent, size: 18),
+          label: const Text(
+            "LEADERBOARD",
+            style: TextStyle(
+              color: Colors.amberAccent,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text("CLOSE", style: TextStyle(color: Colors.white)),

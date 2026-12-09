@@ -8,6 +8,7 @@ import '../domain/matchmaking_service.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
 import '../utils/web_interop.dart';
+import 'leaderboard_dialog.dart';
 
 class MultiplayerHubDialog extends StatefulWidget {
   final GameController controller;
@@ -33,17 +34,9 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   int _privateTargetScore = 4;
 
   final TextEditingController _joinAsyncCtrl = TextEditingController();
-  final TextEditingController _firstNameCtrl = TextEditingController();
-  bool _editingFirstName = false;
   bool _loadingAsync = false;
   String? _asyncError;
   List<Map<String, dynamic>> _asyncGames = [];
-
-  bool _loadingLeaderboard = false;
-  String? _leaderboardError;
-  List<Map<String, dynamic>> _leaderboardEntries = [];
-  Map<String, dynamic>? _myLeaderboardEntry;
-  int? _myRank;
 
   bool _didTriggerOutdated = false;
   bool _navigatedToMatch = false;
@@ -56,10 +49,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     _tabController.addListener(() {
       if (_tabController.index == 2 && _asyncGames.isEmpty && !_loadingAsync) {
         _loadAsyncGames();
-      } else if (_tabController.index == 3 &&
-          _leaderboardEntries.isEmpty &&
-          !_loadingLeaderboard) {
-        _loadLeaderboard();
       }
     });
 
@@ -84,7 +73,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     _tabController.dispose();
     _joinRoomCtrl.dispose();
     _joinAsyncCtrl.dispose();
-    _firstNameCtrl.dispose();
     super.dispose();
   }
 
@@ -277,33 +265,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
     widget.onOpenGameScreen();
   }
 
-  Future<void> _loadLeaderboard() async {
-    setState(() {
-      _loadingLeaderboard = true;
-      _leaderboardError = null;
-    });
-    try {
-      await Shop.instance.submitLeaderboardEntry();
-      final data = await Shop.instance.fetchLeaderboard();
-      if (mounted) {
-        setState(() {
-          _leaderboardEntries =
-              ((data["entries"] as List?) ?? []).cast<Map<String, dynamic>>();
-          _myLeaderboardEntry = data["myEntry"] as Map<String, dynamic>?;
-          _myRank = (data["myRank"] as num?)?.toInt();
-          _loadingLeaderboard = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _leaderboardError = e.toString().replaceAll("Exception:", "").trim();
-          _loadingLeaderboard = false;
-        });
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final mm = context.watch<MatchmakingService>();
@@ -417,7 +378,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                   _buildQuickMatchTab(mm),
                   _buildFriendRoomTab(),
                   _buildAsyncTab(),
-                  _buildLeaderboardTab(),
+                  const LeaderboardView(),
                 ],
               ),
             ),
@@ -1075,340 +1036,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                         );
                       },
                     ),
-        ),
-      ],
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // TAB 4: GLOBAL LEADERBOARD (FIRST NAME ONLY, NO ACCOUNTS)
-  // --------------------------------------------------------------------------
-  Future<void> _saveLeaderboardFirstName() async {
-    final saved = Shop.instance.setFirstName(_firstNameCtrl.text);
-    _firstNameCtrl.text = saved;
-    setState(() => _editingFirstName = false);
-    await _loadLeaderboard();
-  }
-
-  Widget _buildLeaderboardTab() {
-    final shop = Shop.instance;
-    final myId = shop.getPlayerId();
-    final myDisplayName = shop.getDisplayName();
-    final isMeInTopList = _leaderboardEntries.any(
-      (row) =>
-          row["is_me"] == true ||
-          (row["player_id"] != null && row["player_id"] == myId),
-    );
-
-    return Column(
-      children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A2630),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _editingFirstName
-                  ? Colors.cyanAccent.withValues(alpha: 0.65)
-                  : Colors.white12,
-            ),
-          ),
-          child: _editingFirstName
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 34,
-                        child: TextField(
-                          controller: _firstNameCtrl,
-                          autofocus: true,
-                          maxLength: 16,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: "First name only",
-                            hintStyle: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 12,
-                            ),
-                            counterText: "",
-                            isDense: true,
-                            filled: true,
-                            fillColor: const Color(0xFF121C24),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                          ),
-                          onSubmitted: (_) => _saveLeaderboardFirstName(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      height: 34,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF56AFC1),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: _saveLeaderboardFirstName,
-                        child: const Text(
-                          "SAVE",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    const Icon(Icons.badge_outlined,
-                        color: Colors.cyanAccent, size: 17),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        "First Name: $myDisplayName",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        _firstNameCtrl.text =
-                            shop.hasCustomFirstName() ? myDisplayName : "";
-                        setState(() => _editingFirstName = true);
-                      },
-                      child: const Padding(
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.edit,
-                                color: Colors.cyanAccent, size: 14),
-                            SizedBox(width: 3),
-                            Text(
-                              "Edit",
-                              style: TextStyle(
-                                color: Colors.cyanAccent,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-        if (_myLeaderboardEntry != null && !isMeInTopList)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.cyanAccent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: Colors.cyanAccent.withValues(alpha: 0.45)),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  "#${_myRank ?? '-'}",
-                  style: const TextStyle(
-                    color: Colors.amberAccent,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    "${_myLeaderboardEntry!["name"]} (You)",
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  "${_myLeaderboardEntry!["rating"]} pts",
-                  style: const TextStyle(
-                    color: Colors.cyanAccent,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: _loadingLeaderboard
-              ? const Center(
-                  child: CircularProgressIndicator(color: Colors.cyanAccent))
-              : _leaderboardError != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _leaderboardError!,
-                            style: const TextStyle(color: Colors.white70),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: _loadLeaderboard,
-                            child: const Text(
-                              "Retry",
-                              style: TextStyle(color: Colors.cyanAccent),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : _leaderboardEntries.isEmpty
-                      ? const Center(
-                          child: Text(
-                            "Play a match to claim #1 on the leaderboard!",
-                            style: TextStyle(color: Colors.white70),
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: _leaderboardEntries.length,
-                          itemBuilder: (ctx, i) {
-                            final row = _leaderboardEntries[i];
-                            final isMe = row["is_me"] == true ||
-                                (row["player_id"] != null &&
-                                    row["player_id"] == myId);
-                            final avatar = (row["avatar"] ?? "Seal").toString();
-
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isMe
-                                    ? const Color(0xFF284255)
-                                    : const Color(0xFF1A2630),
-                                borderRadius: BorderRadius.circular(10),
-                                border: isMe
-                                    ? Border.all(
-                                        color: Colors.cyanAccent
-                                            .withValues(alpha: 0.45),
-                                      )
-                                    : null,
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 28,
-                                    child: Center(
-                                      child: i < 3
-                                          ? Icon(
-                                              Icons.emoji_events,
-                                              size: 18,
-                                              color: i == 0
-                                                  ? const Color(0xFFF1C40F)
-                                                  : (i == 1
-                                                      ? const Color(0xFFBDC3C7)
-                                                      : const Color(0xFFCD7F32)),
-                                            )
-                                          : Text(
-                                              "#${i + 1}",
-                                              style: const TextStyle(
-                                                color: Colors.white70,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                  Image.asset(
-                                    Shop.instance.getIconImagePath(avatar),
-                                    width: 26,
-                                    height: 26,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.pets,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          "${row["name"] ?? "Player"}${isMe ? " (You)" : ""}",
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: isMe
-                                                ? Colors.cyanAccent
-                                                : Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        Text(
-                                          "Online: ${row["online_wins"] ?? 0}W • AI: ${row["ai_wins"] ?? 0}W",
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 10.5,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    "${row["rating"] ?? 1000}",
-                                    style: const TextStyle(
-                                      color: Colors.amberAccent,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
         ),
       ],
     );

@@ -64,6 +64,15 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
 
+          await tester.tap(find.text("LEADERBOARD"));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.text("Leaderboard"), findsOneWidget);
+          expect(find.textContaining("First Name:"), findsOneWidget);
+          await tester.tap(find.text("CLOSE"));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+
           await tester.tap(find.text("RULES"));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
