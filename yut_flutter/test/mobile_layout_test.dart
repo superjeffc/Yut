@@ -99,9 +99,17 @@ void main() {
       });
     }
 
-    for (final vp in const [Size(320, 568), Size(360, 640), Size(390, 844), Size(1280, 800)]) {
+    for (final vp in const [
+      Size(320, 568),
+      Size(360, 640),
+      Size(375, 667),
+      Size(390, 664),
+      Size(390, 844),
+      Size(768, 1024),
+      Size(1280, 800),
+    ]) {
       testWidgets(
-          'GameScreen zero overflow & non-overlapping HUD bands at $vp',
+          'GameScreen zero overflow & non-overlapping HUD bands and Finish Gate at $vp',
           (WidgetTester tester) async {
         tester.view.physicalSize = vp;
         tester.view.devicePixelRatio = 1.0;
@@ -148,6 +156,46 @@ void main() {
         expect(speedRect.top, closeTo(backRect.top, 2.0));
         expect(statusRect.top, greaterThan(backRect.bottom));
         expect(statusRect.bottom, lessThan(vp.height - 95.0));
+
+        // Verify Finish Goal gate NEVER overlaps the board (Start tile 0) or Status Pill!
+        final finishFinder = find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is AssetImage &&
+              ((w.image as AssetImage).assetName == "assets/images/finish1.png" ||
+                  (w.image as AssetImage).assetName == "assets/images/finish2.png"),
+        );
+        final startTileFinder = find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is AssetImage &&
+              (w.image as AssetImage).assetName == "assets/images/start_tile.png",
+        );
+        expect(finishFinder, findsOneWidget);
+        expect(startTileFinder, findsOneWidget);
+        final finishRect = tester.getRect(finishFinder);
+        final startRect = tester.getRect(startTileFinder);
+        // Start banner is inset by tileSize/8 inside tile 0, so approximate full tile 0 bounds:
+        final tile0Pad = startRect.width / 6.0;
+        final tile0Rect = startRect.inflate(tile0Pad);
+        expect(
+          finishRect.overlaps(tile0Rect),
+          isFalse,
+          reason: "Finish gate $finishRect must not overlap tile 0 $tile0Rect at $vp",
+        );
+        final bool clearlyBelow = finishRect.top >= tile0Rect.bottom + 12.0;
+        final bool clearlyRight = finishRect.left >= tile0Rect.right + 14.0;
+        expect(
+          clearlyBelow || clearlyRight,
+          isTrue,
+          reason:
+              "Finish gate $finishRect should sit cleanly away from tile 0 $tile0Rect at $vp",
+        );
+        expect(
+          finishRect.bottom,
+          lessThanOrEqualTo(statusRect.top + 2.0),
+          reason: "Finish gate $finishRect must stay above status pill $statusRect at $vp",
+        );
 
         // Verify Async Waiting Action Bar fits on 1 row without overlapping Status Pill
         controller.isMultiplayer = false;

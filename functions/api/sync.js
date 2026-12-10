@@ -14,10 +14,16 @@ const VALID_ANIMALS = new Set([
   "Rabbit",
   "Bird",
   "Hedgehog",
+  "Cat",
   "Fennec-Fox",
+  "Otter",
   "Polar-Bear",
+  "Shiba",
   "Leopard",
+  "Panda",
   "Husky",
+  "Red-Panda",
+  "Capybara",
 ]);
 
 function jsonResponse(payload, status = 200) {

@@ -2183,10 +2183,43 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 final double bottomReserve = height < 620 ? 152.0 : 164.0;
                 final double availableBoardHeight =
                     max(180.0, height - topReserve - bottomReserve);
-                double boardSize = min(width - 20.0, availableBoardHeight);
-                if (boardSize < 180.0) boardSize = 180.0;
 
-                final double centerY = topReserve + availableBoardHeight / 2.0;
+                // Reserve dedicated space below the board whenever the Finish Gate
+                // sits underneath Start tile 0 (portrait/tablet/square) so the Finish
+                // art never overlaps the board or bottom HUD.
+                final double tentativeBoardSize =
+                    max(180.0, min(width - 20.0, availableBoardHeight));
+                final double tentativeTileSize =
+                    (tentativeBoardSize -
+                            (tentativeBoardSize / 50.0) * 2 -
+                            (tentativeBoardSize / 25.0) * 5) /
+                        6.0;
+                final double tentativeFinishW =
+                    min(tentativeTileSize * 2.0, 108.0);
+                final double tentativeRightGap =
+                    (tentativeTileSize * 0.45).clamp(22.0, 40.0);
+                final double tentativeRightMargin =
+                    (width - tentativeBoardSize) / 2.0 +
+                        (tentativeBoardSize / 50.0);
+                final bool preferRightFinishGate =
+                    availableBoardHeight < width - 20.0 &&
+                        tentativeRightMargin >=
+                            tentativeFinishW + tentativeRightGap + 10.0;
+
+                double boardSize;
+                double centerY;
+                if (preferRightFinishGate) {
+                  boardSize = tentativeBoardSize;
+                  centerY = topReserve + availableBoardHeight / 2.0;
+                } else {
+                  final double finishBottomBand = height < 620 ? 52.0 : 64.0;
+                  final double boardAvailableHeight =
+                      max(168.0, availableBoardHeight - finishBottomBand);
+                  boardSize =
+                      max(168.0, min(width - 20.0, boardAvailableHeight));
+                  centerY = topReserve + boardAvailableHeight / 2.0;
+                }
+
                 double padding = boardSize / 50.0;
                 double tileSize =
                     (boardSize - padding * 2 - (boardSize / 25.0) * 5) / 6;
@@ -2376,7 +2409,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                               ),
                               if (controller.movePreviews[32] != null)
                                 Positioned(
-                                  top: -9,
+                                  top: -5,
                                   child: _buildTileBadge(
                                       controller.movePreviews[32]!),
                                 ),

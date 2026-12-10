@@ -6,11 +6,10 @@ import '../domain/sound_service.dart';
 
 /// Shared geometry helper so the interactive FINISH button, dashed path preview,
 /// and celebratory finish animation all align cleanly with Start tile (0)
-/// while avoiding overlap with tile (0) and the bottom HUD on every viewport:
-/// - Tall portrait viewports: directly below tile (0).
-/// - Wide desktop / landscape viewports where bottom space is tight: directly
-///   to the right of tile (0), vertically centered on it.
-/// - Ultra-compact narrow viewports: below tile (0), clamped above bottom HUD.
+/// with generous separation from the board and bottom HUD on every viewport:
+/// - Portrait / tablet / square viewports: cleanly below tile (0) with clear gap.
+/// - Wide desktop / landscape viewports: cleanly to the right of tile (0),
+///   vertically centered on it with generous horizontal spacing.
 Rect? calculateFinishGateRect({
   required Map<int, Offset> tileOffsets,
   required double tileSize,
@@ -23,17 +22,26 @@ Rect? calculateFinishGateRect({
 
   final double finishW = min(tileSize * 2.0, 108.0);
   final double finishH = min(tileSize * 0.85, 42.0);
-  final double idealTop = startOff.dy + tileSize + 4.0;
-  final double maxTop = height - bottomReserve - finishH - 2.0;
+  final double desiredGapV = (tileSize * 0.36).clamp(16.0, 24.0);
+  final double desiredGapH = (tileSize * 0.45).clamp(22.0, 40.0);
+  final double idealTop = startOff.dy + tileSize + desiredGapV;
+  final double maxTop = height - bottomReserve - finishH - 4.0;
 
   // On desktop / landscape where vertical margin below tile 0 is tight,
-  // place the Finish Gate cleanly directly to the right of tile 0 if it fits.
+  // place the Finish Gate cleanly to the right of tile 0 with generous
+  // separation from the board.
   if (idealTop > maxTop) {
-    final double rightLeft = startOff.dx + tileSize + 10.0;
+    final double rightLeft = startOff.dx + tileSize + desiredGapH;
     if (rightLeft + finishW <= width - 8.0) {
       final double alignedTop = (startOff.dy + (tileSize - finishH) / 2.0)
-          .clamp(8.0, max(8.0, height - bottomReserve - finishH - 2.0));
+          .clamp(8.0, max(8.0, maxTop));
       return Rect.fromLTWH(rightLeft, alignedTop, finishW, finishH);
+    }
+    final double compactRightLeft = startOff.dx + tileSize + 16.0;
+    if (compactRightLeft + finishW <= width - 8.0) {
+      final double alignedTop = (startOff.dy + (tileSize - finishH) / 2.0)
+          .clamp(8.0, max(8.0, maxTop));
+      return Rect.fromLTWH(compactRightLeft, alignedTop, finishW, finishH);
     }
   }
 

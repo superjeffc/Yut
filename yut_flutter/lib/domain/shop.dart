@@ -35,13 +35,19 @@ class Shop {
   final Map<String, int> costs = {
     "Seal": 0,
     "Penguin": 0,
-    "Rabbit": 10,
-    "Bird": 10,
-    "Hedgehog": 10,
-    "Fennec-Fox": 10,
-    "Polar-Bear": 50,
-    "Leopard": 60,
-    "Husky": 100,
+    "Rabbit": 35,
+    "Bird": 35,
+    "Hedgehog": 45,
+    "Cat": 50,
+    "Fennec-Fox": 65,
+    "Otter": 80,
+    "Polar-Bear": 110,
+    "Shiba": 130,
+    "Leopard": 150,
+    "Panda": 180,
+    "Husky": 220,
+    "Red-Panda": 260,
+    "Capybara": 320,
   };
 
   final Map<String, String> assetPrefixes = {
@@ -50,10 +56,16 @@ class Shop {
     "Rabbit": "rabbit",
     "Bird": "bird",
     "Hedgehog": "hedgehog",
+    "Cat": "cat",
     "Fennec-Fox": "fennecfox",
+    "Otter": "otter",
     "Polar-Bear": "polarbear",
+    "Shiba": "shiba",
     "Leopard": "leopard",
+    "Panda": "panda",
     "Husky": "husky",
+    "Red-Panda": "redpanda",
+    "Capybara": "capybara",
   };
 
   static const List<DailyQuest> dailyQuests = [

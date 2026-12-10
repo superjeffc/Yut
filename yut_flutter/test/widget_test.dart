@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:yut_flutter/domain/board.dart';
@@ -165,6 +166,50 @@ void main() {
       expect(reward, 10);
       expect(shop.getCoins(), beforeCoins + 10);
       expect(shop.canClaimQuest("captures"), isFalse);
+    });
+
+    test('Avatar shop has updated pricing, 15 space-free avatars, and all sprite assets bundled', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final shop = Shop.instance;
+      const expectedAnimals = [
+        "Seal",
+        "Penguin",
+        "Rabbit",
+        "Bird",
+        "Hedgehog",
+        "Cat",
+        "Fennec-Fox",
+        "Otter",
+        "Polar-Bear",
+        "Shiba",
+        "Leopard",
+        "Panda",
+        "Husky",
+        "Red-Panda",
+        "Capybara",
+      ];
+
+      expect(shop.costs.keys.toList(), expectedAnimals);
+      expect(shop.assetPrefixes.keys.toList(), expectedAnimals);
+      expect(shop.costs["Seal"], 0);
+      expect(shop.costs["Penguin"], 0);
+
+      for (final animal in expectedAnimals) {
+        expect(animal.contains(RegExp(r'\s')), isFalse,
+            reason: "$animal must not contain whitespace for space-delimited sync");
+        if (animal != "Seal" && animal != "Penguin") {
+          expect(shop.costs[animal]!, greaterThanOrEqualTo(35),
+              reason: "$animal price should reflect daily quest economy");
+        }
+        // Verify icon, goal, and all 4 stack jump sprites load cleanly
+        await rootBundle.load(shop.getIconImagePath(animal));
+        await rootBundle.load(shop.getGoalImagePath(animal));
+        for (int stack = 1; stack <= 4; stack++) {
+          for (final frame in shop.getJumpFrames(animal, stack).toSet()) {
+            await rootBundle.load(frame);
+          }
+        }
+      }
     });
 
     test('First-name sanitizer strips last names, rejects emails, and preserves Unicode', () {
