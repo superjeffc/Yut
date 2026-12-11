@@ -1804,23 +1804,155 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
           ),
 
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              "Each Gacha series tracks its own pity counter. Odds: 20% base for a NEW animal, ramping up from pull ${series.softPityStart} (35% → 55% → 75%) to 100% guaranteed NEW at pull ${series.hardPity}. Non-new pulls refund 10–22 coins.",
-              style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 10.5,
-                height: 1.35,
-              ),
-            ),
+          _buildGachaOddsCard(
+            series,
+            hasMultipleSeries: activeSeries.length > 1,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildGachaOddsCard(
+    GachaSeries series, {
+    required bool hasMultipleSeries,
+  }) {
+    final softRange = series.hardPity - 1 > series.softPityStart
+        ? "pulls ${series.softPityStart}–${series.hardPity - 1}"
+        : "pull ${series.softPityStart}";
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.info_outline, color: Colors.white60, size: 13),
+              SizedBox(width: 5),
+              Text(
+                "CAPSULE ODDS & PITY",
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.7,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _buildOddsRow(
+            icon: Icons.casino_outlined,
+            iconColor: Colors.cyanAccent,
+            label: "Base Odds",
+            highlight: "20% NEW",
+            detail: "(pulls 1–${series.softPityStart - 1})",
+          ),
+          const SizedBox(height: 4),
+          _buildOddsRow(
+            icon: Icons.trending_up,
+            iconColor: Colors.orangeAccent,
+            label: "Soft Pity",
+            highlight: "35% → 55% → 75%",
+            detail: "($softRange)",
+          ),
+          const SizedBox(height: 4),
+          _buildOddsRow(
+            icon: Icons.stars,
+            iconColor: Colors.amberAccent,
+            label: "Hard Pity",
+            highlight: "100% NEW",
+            detail: "at pull ${series.hardPity}",
+          ),
+          const SizedBox(height: 4),
+          _buildOddsRow(
+            icon: Icons.monetization_on_outlined,
+            iconColor: const Color(0xFFFDE68A),
+            label: "On Miss",
+            highlight: "10–22 coins back",
+            detail: "& +1 pity",
+          ),
+          if (hasMultipleSeries) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 5),
+              child: Divider(color: Colors.white12, height: 1),
+            ),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.layers_outlined, color: Colors.white54, size: 13),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    "Each Gacha series tracks its own pity counter.",
+                    style: TextStyle(
+                      color: Colors.white60,
+                      fontSize: 10.5,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOddsRow({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String highlight,
+    required String detail,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, color: iconColor, size: 13),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                height: 1.25,
+              ),
+              children: [
+                TextSpan(
+                  text: "$label: ",
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(
+                  text: highlight,
+                  style: TextStyle(
+                    color: iconColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                TextSpan(
+                  text: " $detail",
+                  style: const TextStyle(color: Colors.white60),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
