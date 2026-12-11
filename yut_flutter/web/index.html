@@ -107,7 +107,7 @@
         <li><strong>Single-Player vs AI:</strong> Practice tactics against a smart computer opponent.</li>
         <li><strong>Local 2-Player Pass &amp; Play:</strong> Compete head-to-head with friends on one device.</li>
         <li><strong>Real-Time Online Multiplayer:</strong> Match with players online or host private game rooms.</li>
-        <li><strong>Collectible Animal Pieces:</strong> Earn coins to unlock custom animal avatars including seals, penguins, rabbits, birds, cats, otters, shibas, pandas, red pandas, and capybaras.</li>
+        <li><strong>Collectible Animal Pieces &amp; Board Themes:</strong> Earn coins to unlock custom animal avatars, themed game boards (Hanok Wood, Sakura Garden, Starry Midnight, Northern Aurora &amp; more), and Gacha-exclusive critters including axolotls, corgis, quokkas, tanukis, sea bunnies, and baby dragons.</li>
       </ul>
       <p>JavaScript is required to launch the interactive game board. You can also download Yut on <a href="https://play.google.com/store/apps/details?id=com.jeffreychan.yunnori" style="color: #56AFC1;">Google Play for Android</a>.</p>
     </main>
@@ -250,6 +250,15 @@
           _playTone(ctx, 1174.66, 0.22, 0.26, 'sine', 0.22);
         } else if (kind === 'emote') {
           _playTone(ctx, 580, 0, 0.08, 'sine', 0.14, 820);
+        } else if (kind === 'gacha_new') {
+          _playTone(ctx, 587.33, 0, 0.11, 'triangle', 0.20);
+          _playTone(ctx, 783.99, 0.09, 0.11, 'triangle', 0.21);
+          _playTone(ctx, 987.77, 0.18, 0.12, 'triangle', 0.22);
+          _playTone(ctx, 1174.66, 0.27, 0.14, 'triangle', 0.22);
+          _playTone(ctx, 1567.98, 0.36, 0.30, 'sine', 0.24);
+        } else if (kind === 'gacha_coin') {
+          _playTone(ctx, 880, 0, 0.08, 'sine', 0.16);
+          _playTone(ctx, 1174.66, 0.07, 0.16, 'sine', 0.18);
         } else {
           _playTone(ctx, 520, 0, 0.045, 'sine', 0.09, 600);
         }

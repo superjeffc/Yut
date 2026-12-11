@@ -13,6 +13,7 @@ import 'domain/matchmaking_service.dart';
 import 'domain/shop.dart';
 import 'domain/sound_service.dart';
 import 'utils/web_interop.dart';
+import 'widgets/ambient_board_particles.dart';
 import 'widgets/emote_bar.dart';
 import 'widgets/leaderboard_dialog.dart';
 import 'widgets/match_found_banner.dart';
@@ -21,6 +22,7 @@ import 'widgets/multiplayer_hub_dialog.dart';
 import 'widgets/offline_setup_dialog.dart';
 import 'widgets/piece_move_overlay.dart';
 import 'widgets/profile_quests_dialog.dart';
+import 'widgets/shop_hub_dialog.dart';
 import 'widgets/snow_overlay.dart';
 import 'widgets/sticks_roll_overlay.dart';
 
@@ -635,8 +637,11 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                           ),
                                           const SizedBox(height: 12),
                                           _menuButton(
-                                            "AVATAR SHOP",
-                                            () => _showShopDialog(context),
+                                            "SHOP & GACHA",
+                                            () => showShopHubDialog(
+                                              context,
+                                              onChanged: () => setState(() {}),
+                                            ),
                                             compact: compact,
                                           ),
                                           const SizedBox(height: 12),
@@ -938,265 +943,6 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
-    );
-  }
-
-  // ============================================================================
-  // SHOP DIALOG
-  // ============================================================================
-  void _showShopDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final shop = Shop.instance;
-            final coins = shop.getCoins();
-            final selected = shop.getSelectedAnimals();
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF2C3E50),
-              insetPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              contentPadding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-              title: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      "Avatar Shop",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1C40F),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.monetization_on,
-                            color: Colors.black, size: 18),
-                        const SizedBox(width: 4),
-                        Text(
-                          "$coins",
-                          style: const TextStyle(
-                            color: Colors.black,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: min(MediaQuery.of(context).size.width - 40, 440),
-                height: min(420.0, MediaQuery.of(context).size.height * 0.60),
-                child: ListView(
-                  children: shop.costs.keys.map((animal) {
-                    bool isOwn = shop.isUnlocked(animal);
-                    int cost = shop.costs[animal]!;
-                    bool isP1Selected = selected[0] == animal;
-                    bool isP2Selected = selected[1] == animal;
-
-                    return Card(
-                      color: const Color(0xFF34495E),
-                      margin: const EdgeInsets.symmetric(vertical: 5),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        child: Row(
-                          children: [
-                            Image.asset(
-                              shop.getIconImagePath(animal),
-                              width: 42,
-                              height: 42,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.pets,
-                                color: Colors.white,
-                                size: 32,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      animal,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  if (!isOwn)
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.monetization_on,
-                                            color: Colors.amber, size: 13),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          "$cost coins",
-                                          style: const TextStyle(
-                                            color: Colors.amberAccent,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  else
-                                    const Text(
-                                      "Unlocked",
-                                      style: TextStyle(
-                                        color: Colors.greenAccent,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (!isOwn)
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF27AE60),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
-                                  minimumSize: const Size(56, 34),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                onPressed: coins >= cost
-                                    ? () {
-                                        if (shop.makePurchase(animal)) {
-                                          SoundService.instance
-                                              .play("bonus", haptic: true);
-                                          setDialogState(() {});
-                                          setState(() {});
-                                        }
-                                      }
-                                    : null,
-                                child: const Text(
-                                  "BUY",
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              )
-                            else
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        "P1",
-                                        style: TextStyle(
-                                          color: Colors.cyan,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Checkbox(
-                                        value: isP1Selected,
-                                        activeColor: Colors.cyan,
-                                        visualDensity: VisualDensity.compact,
-                                        materialTapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        onChanged: (val) async {
-                                          if (val == true) {
-                                            if (selected[1] == animal) {
-                                              shop.switchAvatars();
-                                            } else {
-                                              shop.changeAvatar(0, animal);
-                                            }
-                                            await shop.saveAvatars();
-                                            setDialogState(() {});
-                                            setState(() {});
-                                          }
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                        "P2",
-                                        style: TextStyle(
-                                          color: Colors.orange,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Checkbox(
-                                        value: isP2Selected,
-                                        activeColor: Colors.orange,
-                                        visualDensity: VisualDensity.compact,
-                                        materialTapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        onChanged: (val) async {
-                                          if (val == true) {
-                                            if (selected[0] == animal) {
-                                              shop.switchAvatars();
-                                            } else {
-                                              shop.changeAvatar(1, animal);
-                                            }
-                                            await shop.saveAvatars();
-                                            setDialogState(() {});
-                                          }
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("CLOSE",
-                      style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            );
-          },
-        );
-      },
     );
   }
 
@@ -1973,11 +1719,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   }
 
   void _precacheBoardSprites(List<String> selectedAvatars) {
-    final key = selectedAvatars.join("|");
+    final activeBg = Shop.instance.getSelectedBackground();
+    final key = "${selectedAvatars.join("|")}|${activeBg.id}";
     if (key == _precachedAvatarsKey || !mounted) return;
     _precachedAvatarsKey = key;
     final shop = Shop.instance;
     final paths = <String>{
+      activeBg.assetPath,
       "assets/images/finish1.png",
       "assets/images/finish2.png",
     };
@@ -2245,12 +1993,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
                 final int secsLeft = _secondsRemaining(controller.turnDeadline);
 
+                final activeBg = shop.getSelectedBackground();
+
                 return SizedBox(
                   width: width,
                   height: height,
                   child: Stack(
                   children: [
-                    // Background Board
+                    // Background Board (Customizable Theme)
                     Positioned.fill(
                       child: GestureDetector(
                         onTap: () {
@@ -2260,13 +2010,22 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                           }
                         },
                         child: Image.asset(
-                          "assets/images/board_clear.png",
+                          activeBg.assetPath,
                           fit: BoxFit.cover,
+                          gaplessPlayback: true,
                         ),
                       ),
                     ),
 
-                    // 1. Board Lines
+                    // Subtle Isolated Ambient Particles for Themed Boards
+                    if (activeBg.particleStyle != BoardParticleStyle.none)
+                      Positioned.fill(
+                        child: AmbientBoardParticles(
+                          style: activeBg.particleStyle,
+                        ),
+                      ),
+
+                    // 1. Board Lines (theme-tinted for readability on both light & dark boards)
                     if (offsets.containsKey(10) &&
                         offsets.containsKey(0) &&
                         offsets.containsKey(15))
@@ -2276,9 +2035,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         width: offsets[0]!.dx - offsets[10]!.dx,
                         height: offsets[15]!.dy - offsets[10]!.dy,
                         child: Opacity(
-                          opacity: 0.5,
+                          opacity: activeBg.lineOpacity,
                           child: Image.asset(
                             "assets/images/board_lines.png",
+                            color: Color(activeBg.lineColorValue),
+                            colorBlendMode: BlendMode.srcIn,
                             fit: BoxFit.fill,
                           ),
                         ),
@@ -2327,8 +2088,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         child: Transform.rotate(
                           angle: rot,
                           child: Opacity(
-                            opacity: 0.6,
-                            child: Image.asset("assets/images/arrow.png"),
+                            opacity: activeBg.isDarkTheme ? 0.82 : 0.6,
+                            child: Image.asset(
+                              "assets/images/arrow.png",
+                              color: activeBg.isDarkTheme
+                                  ? const Color(0xFFE2F1FF)
+                                  : null,
+                              colorBlendMode: activeBg.isDarkTheme
+                                  ? BlendMode.srcIn
+                                  : null,
+                            ),
                           ),
                         ),
                       );
@@ -3860,8 +3629,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final ownedBgs = Shop.boardBackgrounds
+                .where((bg) => shop.isBackgroundUnlocked(bg.id))
+                .toList();
+            final selectedBgId = shop.getSelectedBackgroundId();
+
             return SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -3904,6 +3678,88 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         setSheetState(() => controller.setFastMode(v));
                       },
                     ),
+                    if (ownedBgs.length > 1) ...[
+                      const Divider(color: Colors.white12),
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(12, 4, 12, 8),
+                          child: Text(
+                            "BOARD THEME",
+                            style: TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 66,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          itemCount: ownedBgs.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final bg = ownedBgs[idx];
+                            final isSelected = bg.id == selectedBgId;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                shop.selectBackground(bg.id);
+                                SoundService.instance.play("tap");
+                                setSheetState(() {});
+                                if (mounted) setState(() {});
+                              },
+                              child: Container(
+                                width: 88,
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1A252F),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? Colors.cyanAccent
+                                        : Colors.white24,
+                                    width: isSelected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Image.asset(
+                                          bg.assetPath,
+                                          width: double.infinity,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      bg.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? Colors.cyanAccent
+                                            : Colors.white70,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
                     const Divider(color: Colors.white12),
                     ListTile(
                       leading: const Icon(Icons.help_outline,

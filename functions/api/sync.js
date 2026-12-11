@@ -24,6 +24,24 @@ const VALID_ANIMALS = new Set([
   "Husky",
   "Red-Panda",
   "Capybara",
+  // Gacha-exclusive cute animals
+  "Axolotl",
+  "Corgi",
+  "Quokka",
+  "Tanuki",
+  "Sea-Bunny",
+  "Baby-Dragon",
+]);
+
+const VALID_BACKGROUNDS = new Set([
+  "classic_snow",
+  "hanok_wood",
+  "bamboo_meadow",
+  "sakura_garden",
+  "autumn_maple",
+  "sunset_beach",
+  "starry_midnight",
+  "northern_aurora",
 ]);
 
 function jsonResponse(payload, status = 200) {
@@ -130,6 +148,22 @@ function sanitizeSelectedAnimals(raw, unlockedSet) {
   return "Seal Penguin";
 }
 
+function parseUnlockedBackgrounds(raw) {
+  const set = new Set(["classic_snow"]);
+  for (const part of String(raw || "").split(/\s+/)) {
+    if (VALID_BACKGROUNDS.has(part)) set.add(part);
+  }
+  return set;
+}
+
+function sanitizeSelectedBackground(raw, unlockedSet) {
+  const clean = String(raw || "").trim();
+  if (VALID_BACKGROUNDS.has(clean) && unlockedSet.has(clean)) {
+    return clean;
+  }
+  return "classic_snow";
+}
+
 function serializeProfile(row) {
   return {
     playerId: row.player_id,
@@ -137,6 +171,10 @@ function serializeProfile(row) {
     coins: row.coins ?? 0,
     unlockedAnimals: row.unlocked_animals || "Seal Penguin",
     selectedAnimals: row.selected_animals || "Seal Penguin",
+    unlockedBackgrounds: row.unlocked_backgrounds || "classic_snow",
+    selectedBackground: row.selected_background || "classic_snow",
+    gachaPity: row.gacha_pity ?? 0,
+    gachaTotalPulls: row.gacha_total_pulls ?? 0,
     games: row.games ?? 0,
     wins: row.wins ?? 0,
     losses: row.losses ?? 0,
@@ -160,6 +198,10 @@ async function ensureSyncProfilesTable(db) {
         coins INTEGER DEFAULT 0,
         unlocked_animals TEXT DEFAULT 'Seal Penguin',
         selected_animals TEXT DEFAULT 'Seal Penguin',
+        unlocked_backgrounds TEXT DEFAULT 'classic_snow',
+        selected_background TEXT DEFAULT 'classic_snow',
+        gacha_pity INTEGER DEFAULT 0,
+        gacha_total_pulls INTEGER DEFAULT 0,
         games INTEGER DEFAULT 0,
         wins INTEGER DEFAULT 0,
         losses INTEGER DEFAULT 0,
@@ -173,6 +215,27 @@ async function ensureSyncProfilesTable(db) {
       )`
     )
     .run();
+
+  // Safely migrate existing production tables that predate board backgrounds & gacha
+  const info = await db.prepare("PRAGMA table_info(sync_profiles)").all();
+  const existingCols = new Set((info.results || []).map((c) => c.name));
+  const migrations = [
+    ["unlocked_backgrounds", "TEXT DEFAULT 'classic_snow'"],
+    ["selected_background", "TEXT DEFAULT 'classic_snow'"],
+    ["gacha_pity", "INTEGER DEFAULT 0"],
+    ["gacha_total_pulls", "INTEGER DEFAULT 0"],
+  ];
+  for (const [col, def] of migrations) {
+    if (!existingCols.has(col)) {
+      try {
+        await db
+          .prepare(`ALTER TABLE sync_profiles ADD COLUMN ${col} ${def}`)
+          .run();
+      } catch (_) {
+        // Ignore race condition if another isolate migrated simultaneously
+      }
+    }
+  }
 }
 
 export async function onRequest(context) {
@@ -204,6 +267,11 @@ export async function onRequest(context) {
       const unlockedSet = parseUnlockedAnimals(body.unlockedAnimals);
       const unlockedAnimals = Array.from(unlockedSet).join(" ");
       const selectedAnimals = sanitizeSelectedAnimals(body.selectedAnimals, unlockedSet);
+      const unlockedBgSet = parseUnlockedBackgrounds(body.unlockedBackgrounds);
+      const unlockedBackgrounds = Array.from(unlockedBgSet).join(" ");
+      const selectedBackground = sanitizeSelectedBackground(body.selectedBackground, unlockedBgSet);
+      const gachaPity = sanitizeNonNegInt(body.gachaPity, 9);
+      const gachaTotalPulls = sanitizeNonNegInt(body.gachaTotalPulls);
       const games = sanitizeNonNegInt(body.games);
       const wins = sanitizeNonNegInt(body.wins);
       const losses = sanitizeNonNegInt(body.losses);
@@ -231,9 +299,10 @@ export async function onRequest(context) {
         .prepare(
           `INSERT INTO sync_profiles (
             token_hash, player_id, display_name, coins, unlocked_animals, selected_animals,
+            unlocked_backgrounds, selected_background, gacha_pity, gacha_total_pulls,
             games, wins, losses, online_games, online_wins, online_losses,
             ai_hard_wins, current_streak, best_streak, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           tokenHash,
@@ -242,6 +311,10 @@ export async function onRequest(context) {
           coins,
           unlockedAnimals,
           selectedAnimals,
+          unlockedBackgrounds,
+          selectedBackground,
+          gachaPity,
+          gachaTotalPulls,
           games,
           wins,
           losses,
@@ -303,6 +376,9 @@ export async function onRequest(context) {
       const localDisplayName = sanitizeFirstName(body.displayName);
       const localCoins = sanitizeNonNegInt(body.coins);
       const localUnlocked = parseUnlockedAnimals(body.unlockedAnimals);
+      const localUnlockedBg = parseUnlockedBackgrounds(body.unlockedBackgrounds);
+      const localGachaPity = sanitizeNonNegInt(body.gachaPity, 9);
+      const localGachaTotalPulls = sanitizeNonNegInt(body.gachaTotalPulls);
       const localGames = sanitizeNonNegInt(body.games);
       const localWins = sanitizeNonNegInt(body.wins);
       const localLosses = sanitizeNonNegInt(body.losses);
@@ -316,6 +392,10 @@ export async function onRequest(context) {
       const dbUnlocked = parseUnlockedAnimals(existing.unlocked_animals);
       const mergedUnlockedSet = new Set([...dbUnlocked, ...localUnlocked]);
       const mergedUnlocked = Array.from(mergedUnlockedSet).join(" ");
+
+      const dbUnlockedBg = parseUnlockedBackgrounds(existing.unlocked_backgrounds);
+      const mergedUnlockedBgSet = new Set([...dbUnlockedBg, ...localUnlockedBg]);
+      const mergedUnlockedBg = Array.from(mergedUnlockedBgSet).join(" ");
 
       const coinsSpent = Boolean(body.coinsSpent);
       const preferLocalProfile = Boolean(body.preferLocalProfile);
@@ -336,6 +416,16 @@ export async function onRequest(context) {
         localBestStreak,
         localCurrentStreak
       );
+
+      const dbTotalPulls = existing.gacha_total_pulls || 0;
+      const dbPity = existing.gacha_pity || 0;
+      const mergedGachaTotalPulls = Math.max(dbTotalPulls, localGachaTotalPulls);
+      let mergedGachaPity = dbPity;
+      if (coinsSpent || localGachaTotalPulls > dbTotalPulls) {
+        mergedGachaPity = localGachaPity;
+      } else if (localGachaTotalPulls === dbTotalPulls) {
+        mergedGachaPity = Math.max(dbPity, localGachaPity);
+      }
 
       let mergedCurrentStreak = existing.current_streak || 0;
       if (matchFinished) {
@@ -361,11 +451,20 @@ export async function onRequest(context) {
         mergedUnlockedSet
       );
 
+      const rawSelectedBg = preferLocalProfile
+        ? body.selectedBackground || existing.selected_background
+        : existing.selected_background || body.selectedBackground;
+      const mergedSelectedBackground = sanitizeSelectedBackground(
+        rawSelectedBg,
+        mergedUnlockedBgSet
+      );
+
       const now = Date.now();
       await db
         .prepare(
           `UPDATE sync_profiles
            SET display_name = ?, coins = ?, unlocked_animals = ?, selected_animals = ?,
+               unlocked_backgrounds = ?, selected_background = ?, gacha_pity = ?, gacha_total_pulls = ?,
                games = ?, wins = ?, losses = ?, online_games = ?, online_wins = ?, online_losses = ?,
                ai_hard_wins = ?, current_streak = ?, best_streak = ?, updated_at = ?
            WHERE token_hash = ?`
@@ -375,6 +474,10 @@ export async function onRequest(context) {
           mergedCoins,
           mergedUnlocked,
           mergedSelectedAnimals,
+          mergedUnlockedBg,
+          mergedSelectedBackground,
+          mergedGachaPity,
+          mergedGachaTotalPulls,
           mergedGames,
           mergedWins,
           mergedLosses,

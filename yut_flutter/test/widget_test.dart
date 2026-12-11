@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:yut_flutter/domain/matchmaking_service.dart';
 import 'package:yut_flutter/domain/player.dart';
 import 'package:yut_flutter/domain/shop.dart';
 import 'package:yut_flutter/main.dart';
+import 'package:yut_flutter/widgets/ambient_board_particles.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
@@ -168,10 +170,10 @@ void main() {
       expect(shop.canClaimQuest("captures"), isFalse);
     });
 
-    test('Avatar shop has updated pricing, 15 space-free avatars, and all sprite assets bundled', () async {
+    test('Avatar shop has updated pricing, 15 shop + 6 gacha space-free avatars, and all sprite assets bundled', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final shop = Shop.instance;
-      const expectedAnimals = [
+      const expectedShopAnimals = [
         "Seal",
         "Penguin",
         "Rabbit",
@@ -188,16 +190,33 @@ void main() {
         "Red-Panda",
         "Capybara",
       ];
+      const expectedGachaAnimals = [
+        "Axolotl",
+        "Corgi",
+        "Quokka",
+        "Tanuki",
+        "Sea-Bunny",
+        "Baby-Dragon",
+      ];
 
-      expect(shop.costs.keys.toList(), expectedAnimals);
-      expect(shop.assetPrefixes.keys.toList(), expectedAnimals);
+      expect(shop.costs.keys.toList(), expectedShopAnimals);
+      expect(
+        Shop.gachaAnimals.map((g) => g.id).toList(),
+        expectedGachaAnimals,
+      );
+      expect(
+        shop.assetPrefixes.keys.toList(),
+        [...expectedShopAnimals, ...expectedGachaAnimals],
+      );
       expect(shop.costs["Seal"], 0);
       expect(shop.costs["Penguin"], 0);
 
-      for (final animal in expectedAnimals) {
+      for (final animal in shop.allAnimals) {
         expect(animal.contains(RegExp(r'\s')), isFalse,
             reason: "$animal must not contain whitespace for space-delimited sync");
-        if (animal != "Seal" && animal != "Penguin") {
+        if (shop.costs.containsKey(animal) &&
+            animal != "Seal" &&
+            animal != "Penguin") {
           expect(shop.costs[animal]!, greaterThanOrEqualTo(35),
               reason: "$animal price should reflect daily quest economy");
         }
@@ -210,6 +229,107 @@ void main() {
           }
         }
       }
+    });
+
+    test('Board backgrounds catalog loads all assets and handles buy/equip cleanly', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 100);
+
+      expect(Shop.boardBackgrounds.length, 8);
+      expect(shop.getSelectedBackgroundId(), "classic_snow");
+      expect(shop.isBackgroundUnlocked("classic_snow"), isTrue);
+      expect(shop.isBackgroundUnlocked("hanok_wood"), isFalse);
+
+      // Verify every board background has a space-free id and bundled image asset
+      for (final bg in Shop.boardBackgrounds) {
+        expect(bg.id.contains(RegExp(r'\s')), isFalse);
+        await rootBundle.load(bg.assetPath);
+      }
+
+      // Cannot buy background exceeding coins
+      expect(shop.purchaseBackground("northern_aurora"), isFalse);
+      expect(shop.getCoins(), 100);
+
+      // Buy Cozy Hanok Wood (60 coins) -> deducts coins, unlocks & auto-equips
+      expect(shop.purchaseBackground("hanok_wood"), isTrue);
+      expect(shop.getCoins(), 40);
+      expect(shop.isBackgroundUnlocked("hanok_wood"), isTrue);
+      expect(shop.getSelectedBackgroundId(), "hanok_wood");
+
+      // Duplicate purchase rejected
+      expect(shop.purchaseBackground("hanok_wood"), isFalse);
+      expect(shop.getCoins(), 40);
+
+      // Can switch back to Classic Snow and back to Hanok Wood
+      shop.selectBackground("classic_snow");
+      expect(shop.getSelectedBackgroundId(), "classic_snow");
+      shop.selectBackground("hanok_wood");
+      expect(shop.getSelectedBackgroundId(), "hanok_wood");
+    });
+
+    test('Gacha enforces exclusive unlock, soft/hard pity at 10, coin rebates, and completion lock', () {
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 20);
+
+      // Gacha-exclusive animals cannot be bought directly via makePurchase
+      expect(shop.makePurchase("Axolotl"), isFalse);
+      expect(shop.isUnlocked("Axolotl"), isFalse);
+
+      // Insufficient coins (< 30) returns null
+      expect(shop.pullGacha(), isNull);
+
+      // Verify soft & hard pity probability curve
+      expect(Shop.getNewAnimalChanceForPull(1), 0.20);
+      expect(Shop.getNewAnimalChanceForPull(6), 0.20);
+      expect(Shop.getNewAnimalChanceForPull(7), 0.35);
+      expect(Shop.getNewAnimalChanceForPull(8), 0.55);
+      expect(Shop.getNewAnimalChanceForPull(9), 0.75);
+      expect(Shop.getNewAnimalChanceForPull(10), 1.00);
+
+      // Deterministic worst-case RNG (always rolls 0.999 so misses pulls 1..9)
+      final unluckyRng = _FixedDoubleRandom(0.999);
+      shop.resetCosmeticsForTest(coins: 2000);
+
+      for (int pull = 1; pull <= 9; pull++) {
+        final res = shop.pullGacha(rng: unluckyRng);
+        expect(res, isNotNull);
+        expect(res!.outcome, isNot(GachaPullOutcome.newAnimal));
+        expect(res.coinsRefunded, greaterThanOrEqualTo(10));
+        expect(res.pityAfter, pull);
+        expect(shop.getGachaPity(), pull);
+      }
+
+      // Soft pity active on pulls 7..9, hard pity ready at pity == 9!
+      expect(shop.isSoftPityActive(), isTrue);
+      expect(shop.isNextPullHardPity(), isTrue);
+
+      // 10th pull MUST trigger hard pity and unlock a NEW unowned gacha animal
+      final hardPityRes = shop.pullGacha(rng: unluckyRng);
+      expect(hardPityRes, isNotNull);
+      expect(hardPityRes!.outcome, GachaPullOutcome.newAnimal);
+      expect(hardPityRes.triggeredHardPity, isTrue);
+      expect(hardPityRes.animal, isNotNull);
+      expect(shop.isUnlocked(hardPityRes.animal!.id), isTrue);
+      expect(shop.getUnlockedAvatars(), contains(hardPityRes.animal!.id));
+      expect(shop.getGachaPity(), 0);
+
+      // Now use lucky RNG (0.01) to collect the remaining 5 exclusive animals
+      final luckyRng = _FixedDoubleRandom(0.01);
+      for (int i = 0; i < 5; i++) {
+        final res = shop.pullGacha(rng: luckyRng);
+        expect(res, isNotNull);
+        expect(res!.outcome, GachaPullOutcome.newAnimal);
+      }
+      expect(shop.isGachaComplete(), isTrue);
+      expect(shop.getUnlockedGachaAnimals().length, 6);
+
+      // Pulling after collection complete returns null and spends 0 coins
+      final coinsAfterComplete = shop.getCoins();
+      expect(shop.pullGacha(rng: luckyRng), isNull);
+      expect(shop.getCoins(), coinsAfterComplete);
+
+      shop.resetCosmeticsForTest(coins: 0);
     });
 
     test('First-name sanitizer strips last names, rejects emails, and preserves Unicode', () {
@@ -633,5 +753,52 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets('GameScreen renders equipped custom board background and ambient particles',
+        (WidgetTester tester) async {
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 500);
+      expect(shop.purchaseBackground("sakura_garden"), isTrue);
+
+      final controller = GameController(isComputerPlaying: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider.value(
+            value: controller,
+            child: const GameScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is AssetImage &&
+              (w.image as AssetImage).assetName ==
+                  "assets/images/bg_sakura_garden.jpg",
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(AmbientBoardParticles), findsOneWidget);
+
+      shop.resetCosmeticsForTest(coins: 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
+}
+
+class _FixedDoubleRandom implements Random {
+  final double fixed;
+  _FixedDoubleRandom(this.fixed);
+
+  @override
+  double nextDouble() => fixed;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

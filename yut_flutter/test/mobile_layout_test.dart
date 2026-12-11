@@ -10,6 +10,7 @@ import 'package:yut_flutter/widgets/match_found_banner.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/offline_setup_dialog.dart';
 import 'package:yut_flutter/widgets/profile_quests_dialog.dart';
+import 'package:yut_flutter/widgets/shop_hub_dialog.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
 
 const List<Size> kStressViewports = [
@@ -56,10 +57,22 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 450));
 
-          await tester.tap(find.text("AVATAR SHOP"));
+          await tester.tap(find.text("SHOP & GACHA"));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
-          expect(find.text("Avatar Shop"), findsOneWidget);
+          expect(find.text("Shop & Gacha"), findsOneWidget);
+
+          // Verify all 3 Shop tabs (Avatars, Boards, Gacha) zero overflow on ultra-narrow screens!
+          await tester.tap(find.text("Boards"));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(find.text("Classic Snow"), findsOneWidget);
+
+          await tester.tap(find.text("Gacha"));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(find.text("Critter Capsule"), findsOneWidget);
+
           await tester.tap(find.text("CLOSE"));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
@@ -398,6 +411,37 @@ void main() {
         expect(find.text("DAILY QUESTS"), findsOneWidget);
         await tester.tap(find.text("CLOSE"));
         await tester.pumpAndSettle();
+
+        // 6. ShopHubDialog Gacha pull + Reveal modal zero overflow!
+        Shop.instance.resetCosmeticsForTest(coins: 120);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => showShopHubDialog(ctx, initialTab: 2),
+                  child: const Text("OPEN_GACHA"),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text("OPEN_GACHA"));
+        await tester.pumpAndSettle();
+        expect(find.text("Critter Capsule"), findsOneWidget);
+        await tester.tap(find.textContaining("OPEN CAPSULE"));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        // Close reveal dialog (either AWESOME! for new animal or NICE! for rebate)
+        if (find.text("AWESOME!").evaluate().isNotEmpty) {
+          await tester.tap(find.text("AWESOME!"));
+        } else {
+          await tester.tap(find.text("NICE!"));
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("CLOSE"));
+        await tester.pumpAndSettle();
+        Shop.instance.resetCosmeticsForTest(coins: 0);
       });
     }
   });

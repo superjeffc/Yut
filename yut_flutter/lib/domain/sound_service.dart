@@ -124,6 +124,21 @@ class SoundService {
       case 'emote':
         notes = const [_Note(680, 0.00, 0.08, 0.30)];
         break;
+      case 'gacha_new':
+        notes = const [
+          _Note(587.33, 0.00, 0.10, 0.38),
+          _Note(783.99, 0.09, 0.10, 0.40),
+          _Note(987.77, 0.18, 0.11, 0.42),
+          _Note(1174.66, 0.27, 0.12, 0.42),
+          _Note(1567.98, 0.36, 0.28, 0.44),
+        ];
+        break;
+      case 'gacha_coin':
+        notes = const [
+          _Note(880.0, 0.00, 0.08, 0.32),
+          _Note(1174.66, 0.07, 0.14, 0.34),
+        ];
+        break;
       default:
         notes = const [_Note(540, 0.00, 0.04, 0.22)];
         break;

@@ -23,6 +23,137 @@ class DailyQuest {
   });
 }
 
+enum BoardParticleStyle {
+  none,
+  bamboo,
+  petals,
+  autumnLeaves,
+  stars,
+  aurora,
+}
+
+class BoardBackground {
+  final String id;
+  final String name;
+  final String subtitle;
+  final int cost;
+  final String assetPath;
+  final int lineColorValue;
+  final double lineOpacity;
+  final bool isDarkTheme;
+  final int previewAccentValue;
+  final BoardParticleStyle particleStyle;
+
+  const BoardBackground({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.cost,
+    required this.assetPath,
+    required this.lineColorValue,
+    required this.lineOpacity,
+    required this.isDarkTheme,
+    required this.previewAccentValue,
+    required this.particleStyle,
+  });
+}
+
+enum GachaRarity {
+  rare,
+  epic,
+  mythic;
+
+  String get label {
+    switch (this) {
+      case GachaRarity.rare:
+        return "RARE";
+      case GachaRarity.epic:
+        return "EPIC";
+      case GachaRarity.mythic:
+        return "MYTHIC";
+    }
+  }
+
+  int get colorValue {
+    switch (this) {
+      case GachaRarity.rare:
+        return 0xFF38BDF8; // Sky cyan
+      case GachaRarity.epic:
+        return 0xFFC084FC; // Lavender purple
+      case GachaRarity.mythic:
+        return 0xFFFBBF24; // Radiant gold
+    }
+  }
+
+  int get weight {
+    switch (this) {
+      case GachaRarity.rare:
+        return 45;
+      case GachaRarity.epic:
+        return 35;
+      case GachaRarity.mythic:
+        return 20;
+    }
+  }
+
+  int get duplicateRefund {
+    switch (this) {
+      case GachaRarity.rare:
+        return 15;
+      case GachaRarity.epic:
+        return 18;
+      case GachaRarity.mythic:
+        return 22;
+    }
+  }
+}
+
+class GachaAnimalInfo {
+  final String id;
+  final String displayName;
+  final String assetPrefix;
+  final GachaRarity rarity;
+  final String tagline;
+
+  const GachaAnimalInfo({
+    required this.id,
+    required this.displayName,
+    required this.assetPrefix,
+    required this.rarity,
+    required this.tagline,
+  });
+
+  int get duplicateRefund => rarity.duplicateRefund;
+}
+
+enum GachaPullOutcome {
+  newAnimal,
+  duplicateAnimal,
+  coinPouch,
+}
+
+class GachaPullResult {
+  final GachaPullOutcome outcome;
+  final GachaAnimalInfo? animal;
+  final String? pouchLabel;
+  final int coinsSpent;
+  final int coinsRefunded;
+  final bool triggeredHardPity;
+  final bool triggeredSoftPity;
+  final int pityAfter;
+
+  const GachaPullResult({
+    required this.outcome,
+    this.animal,
+    this.pouchLabel,
+    required this.coinsSpent,
+    required this.coinsRefunded,
+    required this.triggeredHardPity,
+    required this.triggeredSoftPity,
+    required this.pityAfter,
+  });
+}
+
 class Shop {
   static final Shop instance = Shop._internal();
 
@@ -31,6 +162,10 @@ class Shop {
   SharedPreferences? _prefs;
   bool _initialized = false;
   final Map<String, dynamic> _fallbackStorage = {};
+
+  static const int gachaPullCost = 30;
+  static const int gachaSoftPityStart = 7;
+  static const int gachaHardPity = 10;
 
   final Map<String, int> costs = {
     "Seal": 0,
@@ -50,6 +185,150 @@ class Shop {
     "Capybara": 320,
   };
 
+  static const List<GachaAnimalInfo> gachaAnimals = [
+    GachaAnimalInfo(
+      id: "Axolotl",
+      displayName: "Axolotl",
+      assetPrefix: "axolotl",
+      rarity: GachaRarity.rare,
+      tagline: "Always smiling with fluffy pink gills",
+    ),
+    GachaAnimalInfo(
+      id: "Corgi",
+      displayName: "Corgi",
+      assetPrefix: "corgi",
+      rarity: GachaRarity.rare,
+      tagline: "Tiny paws, big perky ears, maximum loaf",
+    ),
+    GachaAnimalInfo(
+      id: "Quokka",
+      displayName: "Quokka",
+      assetPrefix: "quokka",
+      rarity: GachaRarity.epic,
+      tagline: "The happiest little leaf-muncher on earth",
+    ),
+    GachaAnimalInfo(
+      id: "Tanuki",
+      displayName: "Tanuki",
+      assetPrefix: "tanuki",
+      rarity: GachaRarity.epic,
+      tagline: "Mischievous woodland trickster with a lucky leaf",
+    ),
+    GachaAnimalInfo(
+      id: "Sea-Bunny",
+      displayName: "Sea Bunny",
+      assetPrefix: "seabunny",
+      rarity: GachaRarity.mythic,
+      tagline: "Fluffy ocean cloud sprite with polka dots",
+    ),
+    GachaAnimalInfo(
+      id: "Baby-Dragon",
+      displayName: "Baby Dragon",
+      assetPrefix: "babydragon",
+      rarity: GachaRarity.mythic,
+      tagline: "Mint-jade hatchling bringing Yut luck",
+    ),
+  ];
+
+  static const List<BoardBackground> boardBackgrounds = [
+    BoardBackground(
+      id: "classic_snow",
+      name: "Classic Snow",
+      subtitle: "Crisp winter frost • Default board",
+      cost: 0,
+      assetPath: "assets/images/board_clear.png",
+      lineColorValue: 0xFF1F6B7E,
+      lineOpacity: 0.50,
+      isDarkTheme: false,
+      previewAccentValue: 0xFF56AFC1,
+      particleStyle: BoardParticleStyle.none,
+    ),
+    BoardBackground(
+      id: "hanok_wood",
+      name: "Cozy Hanok Wood",
+      subtitle: "Warm Korean timber & sunlit hanji",
+      cost: 60,
+      assetPath: "assets/images/bg_hanok_wood.jpg",
+      lineColorValue: 0xFF6B4226,
+      lineOpacity: 0.58,
+      isDarkTheme: false,
+      previewAccentValue: 0xFFD4A373,
+      particleStyle: BoardParticleStyle.none,
+    ),
+    BoardBackground(
+      id: "bamboo_meadow",
+      name: "Bamboo Meadow",
+      subtitle: "Calm jade courtyard • Drifting leaves",
+      cost: 90,
+      assetPath: "assets/images/bg_bamboo_meadow.jpg",
+      lineColorValue: 0xFF225B45,
+      lineOpacity: 0.55,
+      isDarkTheme: false,
+      previewAccentValue: 0xFF6BBF8A,
+      particleStyle: BoardParticleStyle.bamboo,
+    ),
+    BoardBackground(
+      id: "sakura_garden",
+      name: "Sakura Garden",
+      subtitle: "Spring courtyard • Falling petals",
+      cost: 120,
+      assetPath: "assets/images/bg_sakura_garden.jpg",
+      lineColorValue: 0xFF8C3B5E,
+      lineOpacity: 0.52,
+      isDarkTheme: false,
+      previewAccentValue: 0xFFF497B6,
+      particleStyle: BoardParticleStyle.petals,
+    ),
+    BoardBackground(
+      id: "autumn_maple",
+      name: "Autumn Maple",
+      subtitle: "Korean danpung eaves • Falling leaves",
+      cost: 150,
+      assetPath: "assets/images/bg_autumn_maple.jpg",
+      lineColorValue: 0xFF7B311B,
+      lineOpacity: 0.56,
+      isDarkTheme: false,
+      previewAccentValue: 0xFFE67E22,
+      particleStyle: BoardParticleStyle.autumnLeaves,
+    ),
+    BoardBackground(
+      id: "sunset_beach",
+      name: "Sunset Beach",
+      subtitle: "Warm golden sand & turquoise tide",
+      cost: 180,
+      assetPath: "assets/images/bg_sunset_beach.jpg",
+      lineColorValue: 0xFF1D6A7D,
+      lineOpacity: 0.55,
+      isDarkTheme: false,
+      previewAccentValue: 0xFF4ECDC4,
+      particleStyle: BoardParticleStyle.none,
+    ),
+    BoardBackground(
+      id: "starry_midnight",
+      name: "Starry Midnight",
+      subtitle: "Crescent moon sky • Twinkling stars",
+      cost: 220,
+      assetPath: "assets/images/bg_starry_midnight.jpg",
+      lineColorValue: 0xFFC5E4FF,
+      lineOpacity: 0.72,
+      isDarkTheme: true,
+      previewAccentValue: 0xFF7FA6EE,
+      particleStyle: BoardParticleStyle.stars,
+    ),
+    BoardBackground(
+      id: "northern_aurora",
+      name: "Northern Aurora",
+      subtitle: "Polar night ribbons • Shimmering glow",
+      cost: 280,
+      assetPath: "assets/images/bg_northern_aurora.jpg",
+      lineColorValue: 0xFF9DF7DE,
+      lineOpacity: 0.74,
+      isDarkTheme: true,
+      previewAccentValue: 0xFF6EE7B7,
+      particleStyle: BoardParticleStyle.aurora,
+    ),
+  ];
+
   final Map<String, String> assetPrefixes = {
     "Seal": "seal",
     "Penguin": "penguin",
@@ -66,6 +345,13 @@ class Shop {
     "Husky": "husky",
     "Red-Panda": "redpanda",
     "Capybara": "capybara",
+    // Gacha-exclusive cute animals
+    "Axolotl": "axolotl",
+    "Corgi": "corgi",
+    "Quokka": "quokka",
+    "Tanuki": "tanuki",
+    "Sea-Bunny": "seabunny",
+    "Baby-Dragon": "babydragon",
   };
 
   static const List<DailyQuest> dailyQuests = [
@@ -337,13 +623,35 @@ class Shop {
     }
   }
 
+  List<String> get allAnimals => [
+        ...costs.keys,
+        ...gachaAnimals.map((g) => g.id),
+      ];
+
+  bool isGachaExclusive(String animal) =>
+      gachaAnimals.any((g) => g.id == animal);
+
+  GachaAnimalInfo? getGachaAnimalInfo(String animal) {
+    for (final g in gachaAnimals) {
+      if (g.id == animal) return g;
+    }
+    return null;
+  }
+
+  String getAnimalDisplayName(String animal) {
+    final gacha = getGachaAnimalInfo(animal);
+    if (gacha != null) return gacha.displayName;
+    return animal;
+  }
+
   bool isUnlocked(String animal) {
     if ((costs[animal] ?? -1) == 0) return true;
     return _getInt(animal, 0) != 0;
   }
 
   bool makePurchase(String animal) {
-    int cost = costs[animal] ?? 0;
+    if (!costs.containsKey(animal)) return false;
+    int cost = costs[animal]!;
     int coins = getCoins();
 
     if (coins >= cost && !isUnlocked(animal)) {
@@ -359,7 +667,214 @@ class Shop {
       costs.keys.where((animal) => !isUnlocked(animal)).toList();
 
   List<String> getUnlockedAvatars() =>
-      costs.keys.where((animal) => isUnlocked(animal)).toList();
+      allAnimals.where((animal) => isUnlocked(animal)).toList();
+
+  // ============================================================================
+  // BOARD BACKGROUNDS
+  // ============================================================================
+  static BoardBackground getBackgroundById(String id) {
+    for (final bg in boardBackgrounds) {
+      if (bg.id == id) return bg;
+    }
+    return boardBackgrounds.first;
+  }
+
+  bool isBackgroundUnlocked(String bgId) {
+    final bg = getBackgroundById(bgId);
+    if (bg.id != bgId) return false;
+    if (bg.cost == 0) return true;
+    return _getInt("bg_unlocked_$bgId", 0) != 0;
+  }
+
+  List<String> getUnlockedBackgroundIds() => boardBackgrounds
+      .where((bg) => isBackgroundUnlocked(bg.id))
+      .map((bg) => bg.id)
+      .toList();
+
+  String getSelectedBackgroundId() {
+    final saved = _getString("selected_background") ?? "classic_snow";
+    if (isBackgroundUnlocked(saved)) return saved;
+    return "classic_snow";
+  }
+
+  BoardBackground getSelectedBackground() =>
+      getBackgroundById(getSelectedBackgroundId());
+
+  void selectBackground(String bgId) {
+    if (!isBackgroundUnlocked(bgId)) return;
+    _setString("selected_background", bgId);
+    syncWithCloud(preferLocalProfile: true);
+  }
+
+  bool purchaseBackground(String bgId, {bool autoEquip = true}) {
+    final bg = getBackgroundById(bgId);
+    if (bg.id != bgId) return false;
+    if (isBackgroundUnlocked(bgId)) return false;
+    final coins = getCoins();
+    if (coins < bg.cost) return false;
+
+    _setInt("bg_unlocked_$bgId", 1);
+    _setInt("coins", coins - bg.cost);
+    if (autoEquip) {
+      _setString("selected_background", bgId);
+    }
+    syncWithCloud(coinsSpent: true, preferLocalProfile: true);
+    return true;
+  }
+
+  // ============================================================================
+  // GACHA CAPSULE MACHINE (SOFT PITY AT 7, HARD PITY AT 10 -> GUARANTEED NEW)
+  // ============================================================================
+  int getGachaPity() =>
+      _getInt("gacha_pity", 0).clamp(0, gachaHardPity - 1);
+
+  int getGachaTotalPulls() => _getInt("gacha_total_pulls", 0);
+
+  List<GachaAnimalInfo> getUnlockedGachaAnimals() =>
+      gachaAnimals.where((g) => isUnlocked(g.id)).toList();
+
+  List<GachaAnimalInfo> getUnownedGachaAnimals() =>
+      gachaAnimals.where((g) => !isUnlocked(g.id)).toList();
+
+  bool isGachaComplete() => getUnownedGachaAnimals().isEmpty;
+
+  static double getNewAnimalChanceForPull(int pullNumber) {
+    if (pullNumber >= gachaHardPity) return 1.0;
+    if (pullNumber == 9) return 0.75;
+    if (pullNumber == 8) return 0.55;
+    if (pullNumber >= gachaSoftPityStart) return 0.35;
+    return 0.20;
+  }
+
+  double getNextGachaNewAnimalChance() {
+    if (isGachaComplete()) return 0.0;
+    return getNewAnimalChanceForPull(getGachaPity() + 1);
+  }
+
+  bool isSoftPityActive() =>
+      !isGachaComplete() && (getGachaPity() + 1) >= gachaSoftPityStart;
+
+  bool isNextPullHardPity() =>
+      !isGachaComplete() && (getGachaPity() + 1) >= gachaHardPity;
+
+  GachaPullResult? pullGacha({Random? rng}) {
+    final unowned = getUnownedGachaAnimals();
+    if (unowned.isEmpty) return null;
+
+    final coins = getCoins();
+    if (coins < gachaPullCost) return null;
+
+    final random = rng ?? Random();
+    final currentPity = getGachaPity();
+    final pullNumber = currentPity + 1;
+    final newChance = getNewAnimalChanceForPull(pullNumber);
+
+    // Spend pull cost up front
+    int remainingCoins = coins - gachaPullCost;
+    _setInt("coins", remainingCoins);
+    _setInt("gacha_total_pulls", getGachaTotalPulls() + 1);
+
+    final bool hitHardPity = pullNumber >= gachaHardPity;
+    final bool hitSoftPity =
+        pullNumber >= gachaSoftPityStart && pullNumber < gachaHardPity;
+
+    if (hitHardPity || random.nextDouble() < newChance) {
+      // Weighted pick among unowned gacha animals
+      int totalWeight = 0;
+      for (final g in unowned) {
+        totalWeight += g.rarity.weight;
+      }
+      int roll = random.nextInt(totalWeight);
+      GachaAnimalInfo picked = unowned.last;
+      for (final g in unowned) {
+        roll -= g.rarity.weight;
+        if (roll < 0) {
+          picked = g;
+          break;
+        }
+      }
+
+      _setInt(picked.id, 1);
+      _setInt("gacha_pity", 0);
+      syncWithCloud(coinsSpent: true, preferLocalProfile: true);
+
+      return GachaPullResult(
+        outcome: GachaPullOutcome.newAnimal,
+        animal: picked,
+        coinsSpent: gachaPullCost,
+        coinsRefunded: 0,
+        triggeredHardPity: hitHardPity,
+        triggeredSoftPity: hitSoftPity,
+        pityAfter: 0,
+      );
+    }
+
+    // Non-new pull -> pity increments by 1 AND player gets a coin rebate!
+    final int nextPity = min(gachaHardPity - 1, pullNumber);
+    _setInt("gacha_pity", nextPity);
+
+    final owned = getUnlockedGachaAnimals();
+    if (owned.isNotEmpty && random.nextDouble() < 0.30) {
+      final dupe = owned[random.nextInt(owned.length)];
+      final refund = dupe.duplicateRefund;
+      _setInt("coins", remainingCoins + refund);
+      syncWithCloud(coinsSpent: true, preferLocalProfile: true);
+
+      return GachaPullResult(
+        outcome: GachaPullOutcome.duplicateAnimal,
+        animal: dupe,
+        coinsSpent: gachaPullCost,
+        coinsRefunded: refund,
+        triggeredHardPity: false,
+        triggeredSoftPity: false,
+        pityAfter: nextPity,
+      );
+    }
+
+    // Lucky Coin Pouch rebate
+    final pouchRoll = random.nextDouble();
+    final String pouchLabel;
+    final int refund;
+    if (pouchRoll < 0.65) {
+      pouchLabel = "Lucky Coin Pouch";
+      refund = 10;
+    } else if (pouchRoll < 0.90) {
+      pouchLabel = "Silver Coin Pouch";
+      refund = 15;
+    } else {
+      pouchLabel = "Golden Jackpot Pouch";
+      refund = 20;
+    }
+    _setInt("coins", remainingCoins + refund);
+    syncWithCloud(coinsSpent: true, preferLocalProfile: true);
+
+    return GachaPullResult(
+      outcome: GachaPullOutcome.coinPouch,
+      pouchLabel: pouchLabel,
+      coinsSpent: gachaPullCost,
+      coinsRefunded: refund,
+      triggeredHardPity: false,
+      triggeredSoftPity: false,
+      pityAfter: nextPity,
+    );
+  }
+
+  /// Helper for unit/widget tests to reset cosmetic & gacha state cleanly.
+  void resetCosmeticsForTest({int coins = 0}) {
+    _setInt("coins", coins);
+    _setInt("gacha_pity", 0);
+    _setInt("gacha_total_pulls", 0);
+    _setString("selected_background", "classic_snow");
+    for (final bg in boardBackgrounds) {
+      if (bg.cost > 0) _setInt("bg_unlocked_${bg.id}", 0);
+    }
+    for (final g in gachaAnimals) {
+      _setInt(g.id, 0);
+    }
+    playerAnimals = "Seal Penguin";
+    lastSavedAnimals = "Seal Penguin";
+    _setString("animals", playerAnimals);
+  }
 
   List<String> getSelectedAnimals() {
     var list = playerAnimals.trim().split(RegExp(r'\s+'));
@@ -593,6 +1108,10 @@ class Shop {
       "matchFinished": matchFinished,
       "unlockedAnimals": getUnlockedAvatars().join(" "),
       "selectedAnimals": getSelectedAnimals().join(" "),
+      "unlockedBackgrounds": getUnlockedBackgroundIds().join(" "),
+      "selectedBackground": getSelectedBackgroundId(),
+      "gachaPity": getGachaPity(),
+      "gachaTotalPulls": getGachaTotalPulls(),
       "games": getGames(),
       "wins": getWins(),
       "losses": getLosses(),
@@ -639,10 +1158,19 @@ class Shop {
     if (profile["bestStreak"] is num) {
       _setInt("best_streak", (profile["bestStreak"] as num).toInt());
     }
+    if (profile["gachaPity"] is num) {
+      _setInt(
+        "gacha_pity",
+        (profile["gachaPity"] as num).toInt().clamp(0, gachaHardPity - 1),
+      );
+    }
+    if (profile["gachaTotalPulls"] is num) {
+      _setInt("gacha_total_pulls", max(0, (profile["gachaTotalPulls"] as num).toInt()));
+    }
 
     final unlockedStr = (profile["unlockedAnimals"] ?? "Seal Penguin").toString();
     for (final animal in unlockedStr.split(RegExp(r'\s+'))) {
-      if (costs.containsKey(animal)) {
+      if (assetPrefixes.containsKey(animal)) {
         _setInt(animal, 1);
       }
     }
@@ -651,13 +1179,26 @@ class Shop {
     if (selectedStr.isNotEmpty) {
       final parts = selectedStr
           .split(RegExp(r'\s+'))
-          .where((a) => costs.containsKey(a) && isUnlocked(a))
+          .where((a) => assetPrefixes.containsKey(a) && isUnlocked(a))
           .toList();
       if (parts.length >= 2) {
         playerAnimals = "${parts[0]} ${parts[1]}";
         lastSavedAnimals = playerAnimals;
         _setString("animals", playerAnimals);
       }
+    }
+
+    final unlockedBgStr =
+        (profile["unlockedBackgrounds"] ?? "classic_snow").toString();
+    for (final bgId in unlockedBgStr.split(RegExp(r'\s+'))) {
+      if (boardBackgrounds.any((b) => b.id == bgId)) {
+        _setInt("bg_unlocked_$bgId", 1);
+      }
+    }
+
+    final selectedBg = (profile["selectedBackground"] ?? "").toString().trim();
+    if (selectedBg.isNotEmpty && isBackgroundUnlocked(selectedBg)) {
+      _setString("selected_background", selectedBg);
     }
   }
 
