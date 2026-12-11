@@ -642,6 +642,8 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                               context,
                                               onChanged: () => setState(() {}),
                                             ),
+                                            badgeText: shop
+                                                .getActiveLimitedEventBadge(),
                                             compact: compact,
                                           ),
                                           const SizedBox(height: 12),

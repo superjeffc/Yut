@@ -7,12 +7,14 @@ import '../domain/sound_service.dart';
 Future<void> showShopHubDialog(
   BuildContext context, {
   int initialTab = 0,
+  String? initialSeriesId,
   VoidCallback? onChanged,
 }) {
   return showDialog<void>(
     context: context,
     builder: (ctx) => _ShopHubDialog(
       initialTab: initialTab,
+      initialSeriesId: initialSeriesId,
       onChanged: onChanged,
     ),
   );
@@ -20,10 +22,12 @@ Future<void> showShopHubDialog(
 
 class _ShopHubDialog extends StatefulWidget {
   final int initialTab;
+  final String? initialSeriesId;
   final VoidCallback? onChanged;
 
   const _ShopHubDialog({
     this.initialTab = 0,
+    this.initialSeriesId,
     this.onChanged,
   });
 
@@ -34,6 +38,7 @@ class _ShopHubDialog extends StatefulWidget {
 class _ShopHubDialogState extends State<_ShopHubDialog>
     with SingleTickerProviderStateMixin {
   late int _tabIndex;
+  late String _selectedSeriesId;
   late final AnimationController _shakeController;
   bool _isPulling = false;
   Timer? _pullTimer;
@@ -42,6 +47,18 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
   void initState() {
     super.initState();
     _tabIndex = widget.initialTab.clamp(0, 2);
+
+    final activeSeries = Shop.instance.getActiveGachaSeries();
+    if (widget.initialSeriesId != null &&
+        activeSeries.any((s) => s.id == widget.initialSeriesId)) {
+      _selectedSeriesId = widget.initialSeriesId!;
+    } else if (activeSeries.isNotEmpty) {
+      // Default to first active series (or permanent Critters if present)
+      _selectedSeriesId = activeSeries.first.id;
+    } else {
+      _selectedSeriesId = Shop.defaultGachaSeriesId;
+    }
+
     _shakeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 520),
@@ -81,11 +98,12 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
     _notifyChanged();
   }
 
-  void _triggerGachaPull() {
+  void _triggerGachaPull(GachaSeries series) {
     final shop = Shop.instance;
     if (_isPulling ||
-        shop.isGachaComplete() ||
-        shop.getCoins() < Shop.gachaPullCost) {
+        !shop.isGachaSeriesActive(series.id) ||
+        shop.isGachaComplete(seriesId: series.id) ||
+        shop.getCoins() < series.pullCost) {
       return;
     }
 
@@ -96,7 +114,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
     _pullTimer?.cancel();
     _pullTimer = Timer(const Duration(milliseconds: 520), () {
       if (!mounted) return;
-      final result = shop.pullGacha();
+      final result = shop.pullGacha(seriesId: series.id);
       setState(() => _isPulling = false);
       widget.onChanged?.call();
       if (result == null) return;
@@ -108,11 +126,14 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
         SoundService.instance.play("gacha_coin", haptic: true);
       }
 
-      _showGachaRevealDialog(result);
+      _showGachaRevealDialog(result, series);
     });
   }
 
-  Future<void> _showGachaRevealDialog(GachaPullResult result) async {
+  Future<void> _showGachaRevealDialog(
+    GachaPullResult result,
+    GachaSeries series,
+  ) async {
     final shop = Shop.instance;
     await showDialog<void>(
       context: context,
@@ -158,7 +179,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Top status pill
+                      // Top status badges
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
@@ -190,6 +211,29 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                               ),
                             ),
                           ),
+                          if (isNew && series.badgeLabel != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Color(series.accentColorValue)
+                                    .withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Color(series.accentColorValue),
+                                ),
+                              ),
+                              child: Text(
+                                "LIMITED ${series.badgeLabel!}",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
                           if (result.triggeredHardPity)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -342,12 +386,12 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          result.pityAfter >= Shop.gachaHardPity - 1
-                              ? "Pity ${result.pityAfter}/${Shop.gachaHardPity} — Next pull GUARANTEED NEW!"
-                              : "Pity advanced to ${result.pityAfter}/${Shop.gachaHardPity}",
+                          result.pityAfter >= result.hardPityLimit - 1
+                              ? "${series.shortName} pity ${result.pityAfter}/${result.hardPityLimit} — Next pull GUARANTEED NEW!"
+                              : "${series.shortName} pity advanced to ${result.pityAfter}/${result.hardPityLimit}",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: result.pityAfter >= Shop.gachaHardPity - 1
+                            color: result.pityAfter >= result.hardPityLimit - 1
                                 ? Colors.amberAccent
                                 : Colors.white70,
                             fontSize: 12,
@@ -429,9 +473,12 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
     final coins = shop.getCoins();
     final mq = MediaQuery.of(context).size;
     final dialogWidth = min(mq.width - 28, 460.0);
-    final contentHeight = min(460.0, max(250.0, mq.height * 0.62));
-    final canPullGacha =
-        !shop.isGachaComplete() && coins >= Shop.gachaPullCost;
+    final contentHeight = min(475.0, max(250.0, mq.height * 0.64));
+    final activeSeries = shop.getActiveGachaSeries();
+    final canPullAnySeries = activeSeries.any(
+      (s) => !shop.isGachaComplete(seriesId: s.id) && coins >= s.pullCost,
+    );
+    final hasHolidayEvent = shop.hasActiveLimitedGachaEvent();
 
     return AlertDialog(
       backgroundColor: const Color(0xFF2C3E50),
@@ -508,7 +555,10 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   index: 2,
                   icon: Icons.auto_awesome,
                   label: "Gacha",
-                  showDot: canPullGacha,
+                  showDot: canPullAnySeries || hasHolidayEvent,
+                  dotColor: hasHolidayEvent
+                      ? const Color(0xFFFB7185)
+                      : const Color(0xFFF1C40F),
                 ),
               ],
             ),
@@ -521,9 +571,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
         child: IndexedStack(
           index: _tabIndex,
           children: [
-            _buildAvatarsTab(shop, coins),
+            _buildAvatarsTab(shop, coins, activeSeries),
             _buildBoardsTab(shop, coins),
-            _buildGachaTab(shop, coins),
+            _buildGachaTab(shop, coins, activeSeries),
           ],
         ),
       ),
@@ -544,6 +594,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
     required IconData icon,
     required String label,
     bool showDot = false,
+    Color dotColor = const Color(0xFFF1C40F),
   }) {
     final selected = _tabIndex == index;
     return Expanded(
@@ -587,8 +638,8 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   Container(
                     width: 6,
                     height: 6,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF1C40F),
+                    decoration: BoxDecoration(
+                      color: dotColor,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -602,11 +653,20 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
   }
 
   // ============================================================================
-  // TAB 1: AVATARS (Unlocked Gacha Exclusives + 15 Regular Shop Avatars)
+  // TAB 1: AVATARS (Unlocked Gacha Exclusives from ANY Series + 15 Shop Avatars)
   // ============================================================================
-  Widget _buildAvatarsTab(Shop shop, int coins) {
+  Widget _buildAvatarsTab(
+    Shop shop,
+    int coins,
+    List<GachaSeries> activeSeries,
+  ) {
     final selected = shop.getSelectedAnimals();
     final unlockedGacha = shop.getUnlockedGachaAnimals();
+    final incompleteActiveSeries = activeSeries
+        .where((s) => !shop.isGachaComplete(seriesId: s.id))
+        .toList();
+    final limitedPromoSeries =
+        incompleteActiveSeries.where((s) => s.isLimitedTime).firstOrNull;
 
     return ListView(
       padding: const EdgeInsets.only(top: 2, bottom: 6),
@@ -624,8 +684,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
               ),
             ),
           ),
-          ...unlockedGacha.map(
-            (g) => _buildAvatarCard(
+          ...unlockedGacha.map((g) {
+            final series = Shop.getGachaSeriesById(g.seriesId);
+            return _buildAvatarCard(
               shop: shop,
               animal: g.id,
               displayName: g.displayName,
@@ -634,8 +695,12 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
               coins: coins,
               selected: selected,
               rarity: g.rarity,
-            ),
-          ),
+              seriesBadge: series?.badgeLabel,
+              seriesBadgeColor: series != null
+                  ? Color(series.accentColorValue)
+                  : null,
+            );
+          }),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
             child: Text(
@@ -662,14 +727,19 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
             selected: selected,
           );
         }),
-        if (!shop.isGachaComplete())
+        if (incompleteActiveSeries.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () {
                 SoundService.instance.play("tap");
-                setState(() => _tabIndex = 2);
+                setState(() {
+                  if (limitedPromoSeries != null) {
+                    _selectedSeriesId = limitedPromoSeries.id;
+                  }
+                  _tabIndex = 2;
+                });
               },
               child: Container(
                 padding:
@@ -678,20 +748,29 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   color: const Color(0xFF1F2D3A),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.amberAccent.withValues(alpha: 0.45),
+                    color: (limitedPromoSeries != null
+                            ? Color(limitedPromoSeries.accentColorValue)
+                            : Colors.amberAccent)
+                        .withValues(alpha: 0.65),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.auto_awesome,
-                      color: Colors.amberAccent,
+                    Icon(
+                      limitedPromoSeries != null
+                          ? Icons.ac_unit
+                          : Icons.auto_awesome,
+                      color: limitedPromoSeries != null
+                          ? const Color(0xFFFB7185)
+                          : Colors.amberAccent,
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        "${shop.getUnownedGachaAnimals().length} Gacha-exclusive cute animals waiting in the Capsule Machine!",
+                        limitedPromoSeries != null
+                            ? "${limitedPromoSeries.name} is live! Tap to preview limited-time critters!"
+                            : "Gacha-exclusive cute animals waiting in the Capsule Machine!",
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,
@@ -722,6 +801,8 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
     required int coins,
     required List<String> selected,
     GachaRarity? rarity,
+    String? seriesBadge,
+    Color? seriesBadgeColor,
   }) {
     final bool isP1Selected = selected[0] == animal;
     final bool isP2Selected = selected[1] == animal;
@@ -755,22 +836,22 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                          ),
+                      Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14.5,
                         ),
                       ),
-                      if (rarity != null) ...[
-                        const SizedBox(width: 6),
+                      if (rarity != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 5,
@@ -785,12 +866,31 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                             rarity.label,
                             style: TextStyle(
                               color: Color(rarity.colorValue),
-                              fontSize: 9.5,
+                              fontSize: 9,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
                         ),
-                      ],
+                      if (seriesBadge != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (seriesBadgeColor ?? Colors.redAccent)
+                                .withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            seriesBadge,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -940,7 +1040,6 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                // Live board thumbnail preview
                 Stack(
                   children: [
                     Container(
@@ -1128,44 +1227,144 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
   }
 
   // ============================================================================
-  // TAB 3: GACHA CAPSULE MACHINE (SOFT PITY AT 7, HARD PITY AT 10)
+  // TAB 3: MULTI-SERIES & LIMITED-TIME GACHA CAPSULE MACHINE
   // ============================================================================
-  Widget _buildGachaTab(Shop shop, int coins) {
-    final unlockedCount = shop.getUnlockedGachaAnimals().length;
-    final totalCount = Shop.gachaAnimals.length;
-    final isComplete = shop.isGachaComplete();
-    final pity = shop.getGachaPity();
-    final nextOddsPct = (shop.getNextGachaNewAnimalChance() * 100).round();
-    final isSoftPity = shop.isSoftPityActive();
-    final isHardPity = shop.isNextPullHardPity();
+  Widget _buildGachaTab(
+    Shop shop,
+    int coins,
+    List<GachaSeries> activeSeries,
+  ) {
+    if (activeSeries.isEmpty) {
+      return const Center(
+        child: Text(
+          "No active Gacha series right now.",
+          style: TextStyle(color: Colors.white70),
+        ),
+      );
+    }
+
+    final series = activeSeries.firstWhere(
+      (s) => s.id == _selectedSeriesId,
+      orElse: () => activeSeries.first,
+    );
+    final nowUtc = DateTime.now().toUtc();
+    final remainingLabel = series.formatRemainingAt(nowUtc);
+
+    final unlockedCount =
+        shop.getUnlockedGachaAnimals(seriesId: series.id).length;
+    final totalCount = series.animals.length;
+    final isComplete = shop.isGachaComplete(seriesId: series.id);
+    final pity = shop.getGachaPity(seriesId: series.id);
+    final nextOddsPct =
+        (shop.getNextGachaNewAnimalChance(seriesId: series.id) * 100).round();
+    final isSoftPity = shop.isSoftPityActive(seriesId: series.id);
+    final isHardPity = shop.isNextPullHardPity(seriesId: series.id);
     final selected = shop.getSelectedAnimals();
+
+    final primaryAccent = Color(series.accentColorValue);
+    final secondaryAccent = Color(series.secondaryColorValue);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(top: 2, bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Series Banner Selector (automatically adapts for 2 or 3+ active series!)
+          if (activeSeries.length > 1) ...[
+            _buildSeriesSelector(shop, activeSeries, series.id, nowUtc),
+            const SizedBox(height: 8),
+          ],
+
           // Capsule Machine Hero & Pity Meter Card
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF1F2D3A), Color(0xFF283B4D)],
+                colors: series.isLimitedTime
+                    ? const [Color(0xFF2B1B28), Color(0xFF1F2F3B)]
+                    : const [Color(0xFF1F2D3A), Color(0xFF283B4D)],
               ),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isHardPity
                     ? Colors.amberAccent
-                    : isSoftPity
-                        ? Colors.orangeAccent.withValues(alpha: 0.8)
-                        : const Color(0xFF56AFC1).withValues(alpha: 0.45),
-                width: isHardPity ? 1.8 : 1.2,
+                    : series.isLimitedTime
+                        ? primaryAccent.withValues(alpha: 0.78)
+                        : isSoftPity
+                            ? Colors.orangeAccent.withValues(alpha: 0.8)
+                            : const Color(0xFF56AFC1).withValues(alpha: 0.45),
+                width: (isHardPity || series.isLimitedTime) ? 1.6 : 1.2,
               ),
             ),
             child: Column(
               children: [
+                if (series.isLimitedTime && remainingLabel != null) ...[
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: primaryAccent.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: primaryAccent.withValues(alpha: 0.8),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.ac_unit,
+                                color: Colors.white, size: 11),
+                            const SizedBox(width: 4),
+                            Text(
+                              "LIMITED ${series.badgeLabel ?? 'EVENT'}",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.schedule,
+                                  color: secondaryAccent,
+                                  size: 12,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  remainingLabel,
+                                  style: TextStyle(
+                                    color: secondaryAccent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   children: [
                     // Animated capsule icon
@@ -1186,24 +1385,26 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         height: 48,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const LinearGradient(
+                          gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFFFB7185), Color(0xFFFDE68A)],
-                            stops: [0.48, 0.52],
+                            colors: [primaryAccent, secondaryAccent],
+                            stops: const [0.48, 0.52],
                           ),
                           border: Border.all(color: Colors.white, width: 2.2),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.amberAccent.withValues(alpha: 0.28),
+                              color: primaryAccent.withValues(alpha: 0.35),
                               blurRadius: 10,
                             ),
                           ],
                         ),
-                        child: const Center(
+                        child: Center(
                           child: Icon(
-                            Icons.auto_awesome,
-                            color: Color(0xFF1F2D3A),
+                            series.isLimitedTime
+                                ? Icons.ac_unit
+                                : Icons.auto_awesome,
+                            color: const Color(0xFF1F2D3A),
                             size: 22,
                           ),
                         ),
@@ -1216,15 +1417,15 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         children: [
                           Row(
                             children: [
-                              const Flexible(
+                              Flexible(
                                 child: Text(
-                                  "Critter Capsule",
+                                  series.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 15,
+                                    fontSize: 14.5,
                                   ),
                                 ),
                               ),
@@ -1252,12 +1453,12 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                           const SizedBox(height: 2),
                           Text(
                             isComplete
-                                ? "All exclusive friends collected!"
+                                ? "All friends in this series collected!"
                                 : isHardPity
                                     ? "HARD PITY READY • 100% NEW animal!"
                                     : isSoftPity
                                         ? "Soft Pity Active • $nextOddsPct% NEW animal!"
-                                        : "$nextOddsPct% NEW animal • Soft pity at 7",
+                                        : "$nextOddsPct% NEW animal • Soft pity at ${series.softPityStart}",
                             style: TextStyle(
                               color: isComplete
                                   ? Colors.greenAccent
@@ -1280,7 +1481,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
 
                 if (!isComplete) ...[
                   const SizedBox(height: 10),
-                  // Pity Meter Bar
+                  // Series-specific Pity Meter Bar
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1298,7 +1499,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerRight,
                           child: Text(
-                            "$pity / ${Shop.gachaHardPity} • New at ${Shop.gachaHardPity}",
+                            "$pity / ${series.hardPity} • New at ${series.hardPity}",
                             maxLines: 1,
                             style: TextStyle(
                               color: isHardPity
@@ -1316,7 +1517,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: LinearProgressIndicator(
-                      value: pity / Shop.gachaHardPity,
+                      value: pity / series.hardPity,
                       minHeight: 8,
                       backgroundColor: Colors.white12,
                       valueColor: AlwaysStoppedAnimation<Color>(
@@ -1324,7 +1525,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                             ? const Color(0xFFFBBF24)
                             : isSoftPity
                                 ? const Color(0xFFFB923C)
-                                : const Color(0xFF56AFC1),
+                                : series.isLimitedTime
+                                    ? primaryAccent
+                                    : const Color(0xFF56AFC1),
                       ),
                     ),
                   ),
@@ -1353,7 +1556,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            "COLLECTION COMPLETE!",
+                            "SERIES COMPLETE!",
                             style: TextStyle(
                               color: Colors.greenAccent,
                               fontWeight: FontWeight.w900,
@@ -1371,7 +1574,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isHardPity
                             ? const Color(0xFFD97706)
-                            : const Color(0xFF27AE60),
+                            : series.isLimitedTime
+                                ? primaryAccent
+                                : const Color(0xFF27AE60),
                         foregroundColor: Colors.white,
                         disabledBackgroundColor: Colors.white12,
                         padding: const EdgeInsets.symmetric(
@@ -1380,10 +1585,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                           borderRadius: BorderRadius.circular(11),
                         ),
                       ),
-                      onPressed:
-                          (!_isPulling && coins >= Shop.gachaPullCost)
-                              ? _triggerGachaPull
-                              : null,
+                      onPressed: (!_isPulling && coins >= series.pullCost)
+                          ? () => _triggerGachaPull(series)
+                          : null,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
@@ -1392,14 +1596,16 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                             Icon(
                               _isPulling
                                   ? Icons.hourglass_top
-                                  : Icons.auto_awesome,
+                                  : series.isLimitedTime
+                                      ? Icons.card_giftcard
+                                      : Icons.auto_awesome,
                               size: 18,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               _isPulling
                                   ? "OPENING CAPSULE..."
-                                  : "OPEN CAPSULE • ${Shop.gachaPullCost}",
+                                  : "OPEN CAPSULE • ${series.pullCost}",
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 13.5,
@@ -1418,11 +1624,11 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                       ),
                     ),
                   ),
-                  if (coins < Shop.gachaPullCost)
+                  if (coins < series.pullCost)
                     Padding(
                       padding: const EdgeInsets.only(top: 5),
                       child: Text(
-                        "Need ${Shop.gachaPullCost - coins} more coins — complete Daily Quests or matches!",
+                        "Need ${series.pullCost - coins} more coins — complete Daily Quests or matches!",
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white60,
@@ -1437,21 +1643,23 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
 
           const SizedBox(height: 10),
 
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 2),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Text(
-              "EXCLUSIVE POOL (TAP OWNED TO EQUIP P1)",
-              style: TextStyle(
+              series.isLimitedTime
+                  ? "HOLIDAY LIMITED POOL (KEEP FOREVER • TAP OWNED TO EQUIP)"
+                  : "EXCLUSIVE POOL (TAP OWNED TO EQUIP P1)",
+              style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
+                letterSpacing: 0.6,
               ),
             ),
           ),
           const SizedBox(height: 6),
 
-          // 3x2 Responsive Grid of the 6 Gacha Exclusives
+          // 3x2 Responsive Grid of this Series' Exclusive Animals
           LayoutBuilder(
             builder: (context, constraints) {
               final int cols = constraints.maxWidth < 260 ? 2 : 3;
@@ -1462,7 +1670,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
               return Wrap(
                 spacing: spacing,
                 runSpacing: spacing,
-                children: Shop.gachaAnimals.map((g) {
+                children: series.animals.map((g) {
                   final owned = shop.isUnlocked(g.id);
                   final isP1 = selected[0] == g.id;
                   final rarityColor = Color(g.rarity.colorValue);
@@ -1494,7 +1702,6 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Rarity pill
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 5,
@@ -1568,7 +1775,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                                   ? "P1 Active"
                                   : owned
                                       ? "Owned"
-                                      : "Gacha Only",
+                                      : series.isLimitedTime
+                                          ? "Limited"
+                                          : "Gacha Only",
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1576,7 +1785,10 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                                     ? Colors.cyanAccent
                                     : owned
                                         ? Colors.greenAccent
-                                        : Colors.white38,
+                                        : series.isLimitedTime
+                                            ? primaryAccent.withValues(
+                                                alpha: 0.85)
+                                            : Colors.white38,
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1598,9 +1810,9 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
               color: Colors.black26,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Text(
-              "Odds: 20% base for a NEW animal, ramping up from pull 7 (35% → 55% → 75%) to 100% guaranteed NEW at pull 10. Non-new pulls refund 10–22 coins and advance pity.",
-              style: TextStyle(
+            child: Text(
+              "Each Gacha series tracks its own pity counter. Odds: 20% base for a NEW animal, ramping up from pull ${series.softPityStart} (35% → 55% → 75%) to 100% guaranteed NEW at pull ${series.hardPity}. Non-new pulls refund 10–22 coins.",
+              style: const TextStyle(
                 color: Colors.white60,
                 fontSize: 10.5,
                 height: 1.35,
@@ -1608,6 +1820,105 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSeriesSelector(
+    Shop shop,
+    List<GachaSeries> activeSeries,
+    String currentSeriesId,
+    DateTime nowUtc,
+  ) {
+    Widget buildChip(GachaSeries s) {
+      final selected = s.id == currentSeriesId;
+      final accent = Color(s.accentColorValue);
+      final rem = s.formatRemainingAt(nowUtc);
+
+      return InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: () {
+          if (_isPulling || s.id == _selectedSeriesId) return;
+          SoundService.instance.play("tap");
+          setState(() => _selectedSeriesId = s.id);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: 0.25)
+                : const Color(0xFF1F2D3A),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: selected ? accent : Colors.white12,
+              width: selected ? 1.6 : 1.0,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  s.isLimitedTime ? Icons.ac_unit : Icons.auto_awesome,
+                  size: 14,
+                  color: selected ? Colors.white : accent,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  s.shortName,
+                  style: TextStyle(
+                    color: selected ? Colors.white : Colors.white70,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+                if (s.isLimitedTime && rem != null) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      rem,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (activeSeries.length <= 2) {
+      return Row(
+        children: [
+          for (int i = 0; i < activeSeries.length; i++) ...[
+            if (i > 0) const SizedBox(width: 7),
+            Expanded(child: buildChip(activeSeries[i])),
+          ],
+        ],
+      );
+    }
+
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: activeSeries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 7),
+        itemBuilder: (_, idx) => buildChip(activeSeries[idx]),
       ),
     );
   }

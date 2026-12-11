@@ -412,7 +412,7 @@ void main() {
         await tester.tap(find.text("CLOSE"));
         await tester.pumpAndSettle();
 
-        // 6. ShopHubDialog Gacha pull + Reveal modal zero overflow!
+        // 6. ShopHubDialog Multi-Series Gacha (Classic + Holiday Limited) pull & Reveal modal zero overflow!
         Shop.instance.resetCosmeticsForTest(coins: 120);
         await tester.pumpWidget(
           MaterialApp(
@@ -429,10 +429,18 @@ void main() {
         await tester.tap(find.text("OPEN_GACHA"));
         await tester.pumpAndSettle();
         expect(find.text("Critter Capsule"), findsOneWidget);
+
+        // Switch to the Limited-Time Winter Holiday Gacha series and pull a capsule!
+        if (find.text("Holiday").evaluate().isNotEmpty) {
+          await tester.tap(find.text("Holiday"));
+          await tester.pumpAndSettle();
+          expect(find.text("Winter Holiday Capsule"), findsOneWidget);
+          expect(find.text("Reindeer"), findsOneWidget);
+        }
+
         await tester.tap(find.textContaining("OPEN CAPSULE"));
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pumpAndSettle();
-        // Close reveal dialog (either AWESOME! for new animal or NICE! for rebate)
         if (find.text("AWESOME!").evaluate().isNotEmpty) {
           await tester.tap(find.text("AWESOME!"));
         } else {

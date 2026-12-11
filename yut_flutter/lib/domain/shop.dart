@@ -110,6 +110,7 @@ enum GachaRarity {
 
 class GachaAnimalInfo {
   final String id;
+  final String seriesId;
   final String displayName;
   final String assetPrefix;
   final GachaRarity rarity;
@@ -117,6 +118,7 @@ class GachaAnimalInfo {
 
   const GachaAnimalInfo({
     required this.id,
+    required this.seriesId,
     required this.displayName,
     required this.assetPrefix,
     required this.rarity,
@@ -126,6 +128,79 @@ class GachaAnimalInfo {
   int get duplicateRefund => rarity.duplicateRefund;
 }
 
+class GachaSeries {
+  final String id;
+  final String name;
+  final String shortName;
+  final String subtitle;
+  final String? badgeLabel;
+  final int pullCost;
+  final int softPityStart;
+  final int hardPity;
+  final DateTime? startsAtUtc;
+  final DateTime? endsAtUtc;
+  final int accentColorValue;
+  final int secondaryColorValue;
+  final List<GachaAnimalInfo> animals;
+
+  const GachaSeries({
+    required this.id,
+    required this.name,
+    required this.shortName,
+    required this.subtitle,
+    this.badgeLabel,
+    this.pullCost = 30,
+    this.softPityStart = 7,
+    this.hardPity = 10,
+    this.startsAtUtc,
+    this.endsAtUtc,
+    required this.accentColorValue,
+    required this.secondaryColorValue,
+    required this.animals,
+  });
+
+  bool get isLimitedTime => startsAtUtc != null || endsAtUtc != null;
+
+  bool isActiveAt(DateTime nowUtc) {
+    final utc = nowUtc.toUtc();
+    if (startsAtUtc != null && utc.isBefore(startsAtUtc!)) return false;
+    if (endsAtUtc != null && !utc.isBefore(endsAtUtc!)) return false;
+    return true;
+  }
+
+  Duration? remainingAt(DateTime nowUtc) {
+    if (endsAtUtc == null) return null;
+    final diff = endsAtUtc!.difference(nowUtc.toUtc());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  String? formatRemainingAt(DateTime nowUtc) {
+    final rem = remainingAt(nowUtc);
+    if (rem == null) return null;
+    if (rem == Duration.zero) return "Ended";
+    if (rem.inDays >= 2) return "${rem.inDays}d left";
+    if (rem.inDays == 1) {
+      final hrs = rem.inHours % 24;
+      return hrs > 0 ? "1d ${hrs}h left" : "1d left";
+    }
+    if (rem.inHours >= 1) return "${rem.inHours}h left";
+    return "< 1h left";
+  }
+
+  double getNewAnimalChanceForPull(int pullNumber) {
+    if (pullNumber >= hardPity) return 1.0;
+    if (pullNumber < softPityStart) return 0.20;
+    final span = max(1, hardPity - softPityStart);
+    final step = pullNumber - softPityStart;
+    if (span == 3) {
+      // Exact curve for default 7..10 soft/hard pity: 0.35 -> 0.55 -> 0.75 -> 1.00
+      return [0.35, 0.55, 0.75][step.clamp(0, 2)];
+    }
+    final progress = step / max(1, span - 1);
+    return (0.35 + 0.40 * progress).clamp(0.35, 0.85);
+  }
+}
+
 enum GachaPullOutcome {
   newAnimal,
   duplicateAnimal,
@@ -133,6 +208,7 @@ enum GachaPullOutcome {
 }
 
 class GachaPullResult {
+  final String seriesId;
   final GachaPullOutcome outcome;
   final GachaAnimalInfo? animal;
   final String? pouchLabel;
@@ -141,8 +217,10 @@ class GachaPullResult {
   final bool triggeredHardPity;
   final bool triggeredSoftPity;
   final int pityAfter;
+  final int hardPityLimit;
 
   const GachaPullResult({
+    required this.seriesId,
     required this.outcome,
     this.animal,
     this.pouchLabel,
@@ -151,6 +229,7 @@ class GachaPullResult {
     required this.triggeredHardPity,
     required this.triggeredSoftPity,
     required this.pityAfter,
+    required this.hardPityLimit,
   });
 }
 
@@ -163,6 +242,8 @@ class Shop {
   bool _initialized = false;
   final Map<String, dynamic> _fallbackStorage = {};
 
+  static const String defaultGachaSeriesId = "classic_critters";
+  static const String holidayGachaSeriesId = "winter_holiday_2026";
   static const int gachaPullCost = 30;
   static const int gachaSoftPityStart = 7;
   static const int gachaHardPity = 10;
@@ -185,50 +266,138 @@ class Shop {
     "Capybara": 320,
   };
 
-  static const List<GachaAnimalInfo> gachaAnimals = [
-    GachaAnimalInfo(
-      id: "Axolotl",
-      displayName: "Axolotl",
-      assetPrefix: "axolotl",
-      rarity: GachaRarity.rare,
-      tagline: "Always smiling with fluffy pink gills",
+  /// Extensible multi-series Gacha catalog supporting both permanent series
+  /// and time-bounded limited-time seasonal/event banners.
+  static final List<GachaSeries> gachaSeriesCatalog = [
+    const GachaSeries(
+      id: defaultGachaSeriesId,
+      name: "Critter Capsule",
+      shortName: "Critters",
+      subtitle: "Permanent Series • 6 Cozy Exclusives",
+      pullCost: 30,
+      softPityStart: 7,
+      hardPity: 10,
+      accentColorValue: 0xFFFB7185,
+      secondaryColorValue: 0xFFFDE68A,
+      animals: [
+        GachaAnimalInfo(
+          id: "Axolotl",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Axolotl",
+          assetPrefix: "axolotl",
+          rarity: GachaRarity.rare,
+          tagline: "Always smiling with fluffy pink gills",
+        ),
+        GachaAnimalInfo(
+          id: "Corgi",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Corgi",
+          assetPrefix: "corgi",
+          rarity: GachaRarity.rare,
+          tagline: "Tiny paws, big perky ears, maximum loaf",
+        ),
+        GachaAnimalInfo(
+          id: "Quokka",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Quokka",
+          assetPrefix: "quokka",
+          rarity: GachaRarity.epic,
+          tagline: "The happiest little leaf-muncher on earth",
+        ),
+        GachaAnimalInfo(
+          id: "Tanuki",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Tanuki",
+          assetPrefix: "tanuki",
+          rarity: GachaRarity.epic,
+          tagline: "Mischievous woodland trickster with a lucky leaf",
+        ),
+        GachaAnimalInfo(
+          id: "Sea-Bunny",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Sea Bunny",
+          assetPrefix: "seabunny",
+          rarity: GachaRarity.mythic,
+          tagline: "Fluffy ocean cloud sprite with polka dots",
+        ),
+        GachaAnimalInfo(
+          id: "Baby-Dragon",
+          seriesId: defaultGachaSeriesId,
+          displayName: "Baby Dragon",
+          assetPrefix: "babydragon",
+          rarity: GachaRarity.mythic,
+          tagline: "Mint-jade hatchling bringing Yut luck",
+        ),
+      ],
     ),
-    GachaAnimalInfo(
-      id: "Corgi",
-      displayName: "Corgi",
-      assetPrefix: "corgi",
-      rarity: GachaRarity.rare,
-      tagline: "Tiny paws, big perky ears, maximum loaf",
-    ),
-    GachaAnimalInfo(
-      id: "Quokka",
-      displayName: "Quokka",
-      assetPrefix: "quokka",
-      rarity: GachaRarity.epic,
-      tagline: "The happiest little leaf-muncher on earth",
-    ),
-    GachaAnimalInfo(
-      id: "Tanuki",
-      displayName: "Tanuki",
-      assetPrefix: "tanuki",
-      rarity: GachaRarity.epic,
-      tagline: "Mischievous woodland trickster with a lucky leaf",
-    ),
-    GachaAnimalInfo(
-      id: "Sea-Bunny",
-      displayName: "Sea Bunny",
-      assetPrefix: "seabunny",
-      rarity: GachaRarity.mythic,
-      tagline: "Fluffy ocean cloud sprite with polka dots",
-    ),
-    GachaAnimalInfo(
-      id: "Baby-Dragon",
-      displayName: "Baby Dragon",
-      assetPrefix: "babydragon",
-      rarity: GachaRarity.mythic,
-      tagline: "Mint-jade hatchling bringing Yut luck",
+    GachaSeries(
+      id: holidayGachaSeriesId,
+      name: "Winter Holiday Capsule",
+      shortName: "Holiday",
+      subtitle: "Limited-Time Holiday Series • Keep Forever!",
+      badgeLabel: "HOLIDAY",
+      pullCost: 30,
+      softPityStart: 7,
+      hardPity: 10,
+      startsAtUtc: DateTime.utc(2026, 12, 11, 0, 0),
+      endsAtUtc: DateTime.utc(2027, 1, 11, 0, 0),
+      accentColorValue: 0xFFE11D48,
+      secondaryColorValue: 0xFF34D399,
+      animals: const [
+        GachaAnimalInfo(
+          id: "Reindeer",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Reindeer",
+          assetPrefix: "reindeer",
+          rarity: GachaRarity.rare,
+          tagline: "Rosy-nosed reindeer wrapped in a cozy scarf",
+        ),
+        GachaAnimalInfo(
+          id: "Snow-Owl",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Snow Owl",
+          assetPrefix: "snowowl",
+          rarity: GachaRarity.rare,
+          tagline: "Fluffy winter owl wearing a festive Santa hat",
+        ),
+        GachaAnimalInfo(
+          id: "Ginger-Bear",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Ginger Bear",
+          assetPrefix: "gingerbear",
+          rarity: GachaRarity.epic,
+          tagline: "Sweet gingerbread bear with fresh icing trim",
+        ),
+        GachaAnimalInfo(
+          id: "Festive-Cat",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Festive Cat",
+          assetPrefix: "festivecat",
+          rarity: GachaRarity.epic,
+          tagline: "Cozy kitten bundled in a knitted holiday sweater",
+        ),
+        GachaAnimalInfo(
+          id: "Arctic-Fox",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Arctic Fox",
+          assetPrefix: "arcticfox",
+          rarity: GachaRarity.mythic,
+          tagline: "Snowy winter fox crowned with holly & gold",
+        ),
+        GachaAnimalInfo(
+          id: "Snow-Bunny",
+          seriesId: holidayGachaSeriesId,
+          displayName: "Snow Bunny",
+          assetPrefix: "snowbunny",
+          rarity: GachaRarity.mythic,
+          tagline: "Frosty holiday bunny in a tiny snowman top hat",
+        ),
+      ],
     ),
   ];
+
+  static List<GachaAnimalInfo> get gachaAnimals =>
+      gachaSeriesCatalog.expand((s) => s.animals).toList(growable: false);
 
   static const List<BoardBackground> boardBackgrounds = [
     BoardBackground(
@@ -345,13 +514,20 @@ class Shop {
     "Husky": "husky",
     "Red-Panda": "redpanda",
     "Capybara": "capybara",
-    // Gacha-exclusive cute animals
+    // Gacha-exclusive cute animals (Classic Critters)
     "Axolotl": "axolotl",
     "Corgi": "corgi",
     "Quokka": "quokka",
     "Tanuki": "tanuki",
     "Sea-Bunny": "seabunny",
     "Baby-Dragon": "babydragon",
+    // Gacha-exclusive cute animals (Winter Holiday 2026)
+    "Reindeer": "reindeer",
+    "Snow-Owl": "snowowl",
+    "Ginger-Bear": "gingerbear",
+    "Festive-Cat": "festivecat",
+    "Arctic-Fox": "arcticfox",
+    "Snow-Bunny": "snowbunny",
   };
 
   static const List<DailyQuest> dailyQuests = [
@@ -723,63 +899,126 @@ class Shop {
   }
 
   // ============================================================================
-  // GACHA CAPSULE MACHINE (SOFT PITY AT 7, HARD PITY AT 10 -> GUARANTEED NEW)
+  // MULTI-SERIES & LIMITED-TIME GACHA CAPSULE MACHINE
   // ============================================================================
-  int getGachaPity() =>
-      _getInt("gacha_pity", 0).clamp(0, gachaHardPity - 1);
+  static GachaSeries? getGachaSeriesById(String seriesId) {
+    for (final s in gachaSeriesCatalog) {
+      if (s.id == seriesId) return s;
+    }
+    return null;
+  }
 
-  int getGachaTotalPulls() => _getInt("gacha_total_pulls", 0);
+  List<GachaSeries> getActiveGachaSeries({DateTime? now}) {
+    final nowUtc = (now ?? DateTime.now()).toUtc();
+    return gachaSeriesCatalog.where((s) => s.isActiveAt(nowUtc)).toList();
+  }
 
-  List<GachaAnimalInfo> getUnlockedGachaAnimals() =>
-      gachaAnimals.where((g) => isUnlocked(g.id)).toList();
+  bool isGachaSeriesActive(String seriesId, {DateTime? now}) {
+    final series = getGachaSeriesById(seriesId);
+    if (series == null) return false;
+    return series.isActiveAt((now ?? DateTime.now()).toUtc());
+  }
 
-  List<GachaAnimalInfo> getUnownedGachaAnimals() =>
-      gachaAnimals.where((g) => !isUnlocked(g.id)).toList();
+  bool hasActiveLimitedGachaEvent({DateTime? now}) =>
+      getActiveLimitedEventBadge(now: now) != null;
 
-  bool isGachaComplete() => getUnownedGachaAnimals().isEmpty;
+  String? getActiveLimitedEventBadge({DateTime? now}) {
+    final nowUtc = (now ?? DateTime.now()).toUtc();
+    for (final s in gachaSeriesCatalog) {
+      if (s.isLimitedTime &&
+          s.isActiveAt(nowUtc) &&
+          !isGachaComplete(seriesId: s.id)) {
+        return s.badgeLabel ?? "EVENT";
+      }
+    }
+    return null;
+  }
+
+  String _pityKey(String seriesId) =>
+      seriesId == defaultGachaSeriesId ? "gacha_pity" : "gacha_pity_$seriesId";
+
+  String _pullsKey(String seriesId) => seriesId == defaultGachaSeriesId
+      ? "gacha_total_pulls"
+      : "gacha_total_pulls_$seriesId";
+
+  int getGachaPity({String seriesId = defaultGachaSeriesId}) {
+    final series = getGachaSeriesById(seriesId);
+    final limit = (series?.hardPity ?? gachaHardPity) - 1;
+    return _getInt(_pityKey(seriesId), 0).clamp(0, max(0, limit));
+  }
+
+  int getGachaTotalPulls({String seriesId = defaultGachaSeriesId}) =>
+      _getInt(_pullsKey(seriesId), 0);
+
+  List<GachaAnimalInfo> getUnlockedGachaAnimals({String? seriesId}) {
+    final pool = seriesId == null
+        ? gachaAnimals
+        : (getGachaSeriesById(seriesId)?.animals ?? const <GachaAnimalInfo>[]);
+    return pool.where((g) => isUnlocked(g.id)).toList();
+  }
+
+  List<GachaAnimalInfo> getUnownedGachaAnimals({String? seriesId}) {
+    final pool = seriesId == null
+        ? gachaAnimals
+        : (getGachaSeriesById(seriesId)?.animals ?? const <GachaAnimalInfo>[]);
+    return pool.where((g) => !isUnlocked(g.id)).toList();
+  }
+
+  bool isGachaComplete({String seriesId = defaultGachaSeriesId}) =>
+      getUnownedGachaAnimals(seriesId: seriesId).isEmpty;
 
   static double getNewAnimalChanceForPull(int pullNumber) {
-    if (pullNumber >= gachaHardPity) return 1.0;
-    if (pullNumber == 9) return 0.75;
-    if (pullNumber == 8) return 0.55;
-    if (pullNumber >= gachaSoftPityStart) return 0.35;
-    return 0.20;
+    return gachaSeriesCatalog.first.getNewAnimalChanceForPull(pullNumber);
   }
 
-  double getNextGachaNewAnimalChance() {
-    if (isGachaComplete()) return 0.0;
-    return getNewAnimalChanceForPull(getGachaPity() + 1);
+  double getNextGachaNewAnimalChance({String seriesId = defaultGachaSeriesId}) {
+    final series = getGachaSeriesById(seriesId);
+    if (series == null || isGachaComplete(seriesId: seriesId)) return 0.0;
+    return series.getNewAnimalChanceForPull(getGachaPity(seriesId: seriesId) + 1);
   }
 
-  bool isSoftPityActive() =>
-      !isGachaComplete() && (getGachaPity() + 1) >= gachaSoftPityStart;
+  bool isSoftPityActive({String seriesId = defaultGachaSeriesId}) {
+    final series = getGachaSeriesById(seriesId);
+    if (series == null || isGachaComplete(seriesId: seriesId)) return false;
+    return (getGachaPity(seriesId: seriesId) + 1) >= series.softPityStart;
+  }
 
-  bool isNextPullHardPity() =>
-      !isGachaComplete() && (getGachaPity() + 1) >= gachaHardPity;
+  bool isNextPullHardPity({String seriesId = defaultGachaSeriesId}) {
+    final series = getGachaSeriesById(seriesId);
+    if (series == null || isGachaComplete(seriesId: seriesId)) return false;
+    return (getGachaPity(seriesId: seriesId) + 1) >= series.hardPity;
+  }
 
-  GachaPullResult? pullGacha({Random? rng}) {
-    final unowned = getUnownedGachaAnimals();
+  GachaPullResult? pullGacha({
+    String seriesId = defaultGachaSeriesId,
+    Random? rng,
+    DateTime? now,
+  }) {
+    final series = getGachaSeriesById(seriesId);
+    if (series == null) return null;
+    if (!series.isActiveAt((now ?? DateTime.now()).toUtc())) return null;
+
+    final unowned = getUnownedGachaAnimals(seriesId: seriesId);
     if (unowned.isEmpty) return null;
 
     final coins = getCoins();
-    if (coins < gachaPullCost) return null;
+    if (coins < series.pullCost) return null;
 
     final random = rng ?? Random();
-    final currentPity = getGachaPity();
+    final currentPity = getGachaPity(seriesId: seriesId);
     final pullNumber = currentPity + 1;
-    final newChance = getNewAnimalChanceForPull(pullNumber);
+    final newChance = series.getNewAnimalChanceForPull(pullNumber);
 
-    // Spend pull cost up front
-    int remainingCoins = coins - gachaPullCost;
+    // Spend pull cost up front & increment this series' monotonic pull counter
+    int remainingCoins = coins - series.pullCost;
     _setInt("coins", remainingCoins);
-    _setInt("gacha_total_pulls", getGachaTotalPulls() + 1);
+    _setInt(_pullsKey(seriesId), getGachaTotalPulls(seriesId: seriesId) + 1);
 
-    final bool hitHardPity = pullNumber >= gachaHardPity;
+    final bool hitHardPity = pullNumber >= series.hardPity;
     final bool hitSoftPity =
-        pullNumber >= gachaSoftPityStart && pullNumber < gachaHardPity;
+        pullNumber >= series.softPityStart && pullNumber < series.hardPity;
 
     if (hitHardPity || random.nextDouble() < newChance) {
-      // Weighted pick among unowned gacha animals
       int totalWeight = 0;
       for (final g in unowned) {
         totalWeight += g.rarity.weight;
@@ -795,39 +1034,43 @@ class Shop {
       }
 
       _setInt(picked.id, 1);
-      _setInt("gacha_pity", 0);
+      _setInt(_pityKey(seriesId), 0);
       syncWithCloud(coinsSpent: true, preferLocalProfile: true);
 
       return GachaPullResult(
+        seriesId: seriesId,
         outcome: GachaPullOutcome.newAnimal,
         animal: picked,
-        coinsSpent: gachaPullCost,
+        coinsSpent: series.pullCost,
         coinsRefunded: 0,
         triggeredHardPity: hitHardPity,
         triggeredSoftPity: hitSoftPity,
         pityAfter: 0,
+        hardPityLimit: series.hardPity,
       );
     }
 
-    // Non-new pull -> pity increments by 1 AND player gets a coin rebate!
-    final int nextPity = min(gachaHardPity - 1, pullNumber);
-    _setInt("gacha_pity", nextPity);
+    // Non-new pull -> this series' pity increments by 1 AND player gets a coin rebate!
+    final int nextPity = min(series.hardPity - 1, pullNumber);
+    _setInt(_pityKey(seriesId), nextPity);
 
-    final owned = getUnlockedGachaAnimals();
-    if (owned.isNotEmpty && random.nextDouble() < 0.30) {
-      final dupe = owned[random.nextInt(owned.length)];
+    final ownedInSeries = getUnlockedGachaAnimals(seriesId: seriesId);
+    if (ownedInSeries.isNotEmpty && random.nextDouble() < 0.30) {
+      final dupe = ownedInSeries[random.nextInt(ownedInSeries.length)];
       final refund = dupe.duplicateRefund;
       _setInt("coins", remainingCoins + refund);
       syncWithCloud(coinsSpent: true, preferLocalProfile: true);
 
       return GachaPullResult(
+        seriesId: seriesId,
         outcome: GachaPullOutcome.duplicateAnimal,
         animal: dupe,
-        coinsSpent: gachaPullCost,
+        coinsSpent: series.pullCost,
         coinsRefunded: refund,
         triggeredHardPity: false,
         triggeredSoftPity: false,
         pityAfter: nextPity,
+        hardPityLimit: series.hardPity,
       );
     }
 
@@ -849,21 +1092,37 @@ class Shop {
     syncWithCloud(coinsSpent: true, preferLocalProfile: true);
 
     return GachaPullResult(
+      seriesId: seriesId,
       outcome: GachaPullOutcome.coinPouch,
       pouchLabel: pouchLabel,
-      coinsSpent: gachaPullCost,
+      coinsSpent: series.pullCost,
       coinsRefunded: refund,
       triggeredHardPity: false,
       triggeredSoftPity: false,
       pityAfter: nextPity,
+      hardPityLimit: series.hardPity,
     );
+  }
+
+  Map<String, Map<String, int>> buildGachaSeriesStatePayload() {
+    final map = <String, Map<String, int>>{};
+    for (final s in gachaSeriesCatalog) {
+      final p = getGachaPity(seriesId: s.id);
+      final t = getGachaTotalPulls(seriesId: s.id);
+      if (p > 0 || t > 0) {
+        map[s.id] = {"pity": p, "totalPulls": t};
+      }
+    }
+    return map;
   }
 
   /// Helper for unit/widget tests to reset cosmetic & gacha state cleanly.
   void resetCosmeticsForTest({int coins = 0}) {
     _setInt("coins", coins);
-    _setInt("gacha_pity", 0);
-    _setInt("gacha_total_pulls", 0);
+    for (final s in gachaSeriesCatalog) {
+      _setInt(_pityKey(s.id), 0);
+      _setInt(_pullsKey(s.id), 0);
+    }
     _setString("selected_background", "classic_snow");
     for (final bg in boardBackgrounds) {
       if (bg.cost > 0) _setInt("bg_unlocked_${bg.id}", 0);
@@ -1110,8 +1369,9 @@ class Shop {
       "selectedAnimals": getSelectedAnimals().join(" "),
       "unlockedBackgrounds": getUnlockedBackgroundIds().join(" "),
       "selectedBackground": getSelectedBackgroundId(),
-      "gachaPity": getGachaPity(),
-      "gachaTotalPulls": getGachaTotalPulls(),
+      "gachaPity": getGachaPity(seriesId: defaultGachaSeriesId),
+      "gachaTotalPulls": getGachaTotalPulls(seriesId: defaultGachaSeriesId),
+      "gachaSeriesState": buildGachaSeriesStatePayload(),
       "games": getGames(),
       "wins": getWins(),
       "losses": getLosses(),
@@ -1160,12 +1420,35 @@ class Shop {
     }
     if (profile["gachaPity"] is num) {
       _setInt(
-        "gacha_pity",
+        _pityKey(defaultGachaSeriesId),
         (profile["gachaPity"] as num).toInt().clamp(0, gachaHardPity - 1),
       );
     }
     if (profile["gachaTotalPulls"] is num) {
-      _setInt("gacha_total_pulls", max(0, (profile["gachaTotalPulls"] as num).toInt()));
+      _setInt(
+        _pullsKey(defaultGachaSeriesId),
+        max(0, (profile["gachaTotalPulls"] as num).toInt()),
+      );
+    }
+    if (profile["gachaSeriesState"] is Map) {
+      final rawMap = profile["gachaSeriesState"] as Map;
+      for (final s in gachaSeriesCatalog) {
+        final entry = rawMap[s.id];
+        if (entry is Map) {
+          if (entry["pity"] is num) {
+            _setInt(
+              _pityKey(s.id),
+              (entry["pity"] as num).toInt().clamp(0, s.hardPity - 1),
+            );
+          }
+          if (entry["totalPulls"] is num) {
+            _setInt(
+              _pullsKey(s.id),
+              max(0, (entry["totalPulls"] as num).toInt()),
+            );
+          }
+        }
+      }
     }
 
     final unlockedStr = (profile["unlockedAnimals"] ?? "Seal Penguin").toString();

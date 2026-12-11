@@ -170,7 +170,7 @@ void main() {
       expect(shop.canClaimQuest("captures"), isFalse);
     });
 
-    test('Avatar shop has updated pricing, 15 shop + 6 gacha space-free avatars, and all sprite assets bundled', () async {
+    test('Avatar shop has updated pricing, 15 shop + 12 multi-series gacha space-free avatars, and all sprite assets bundled', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final shop = Shop.instance;
       const expectedShopAnimals = [
@@ -190,7 +190,7 @@ void main() {
         "Red-Panda",
         "Capybara",
       ];
-      const expectedGachaAnimals = [
+      const expectedClassicGacha = [
         "Axolotl",
         "Corgi",
         "Quokka",
@@ -198,15 +198,23 @@ void main() {
         "Sea-Bunny",
         "Baby-Dragon",
       ];
+      const expectedHolidayGacha = [
+        "Reindeer",
+        "Snow-Owl",
+        "Ginger-Bear",
+        "Festive-Cat",
+        "Arctic-Fox",
+        "Snow-Bunny",
+      ];
 
       expect(shop.costs.keys.toList(), expectedShopAnimals);
       expect(
         Shop.gachaAnimals.map((g) => g.id).toList(),
-        expectedGachaAnimals,
+        [...expectedClassicGacha, ...expectedHolidayGacha],
       );
       expect(
         shop.assetPrefixes.keys.toList(),
-        [...expectedShopAnimals, ...expectedGachaAnimals],
+        [...expectedShopAnimals, ...expectedClassicGacha, ...expectedHolidayGacha],
       );
       expect(shop.costs["Seal"], 0);
       expect(shop.costs["Penguin"], 0);
@@ -321,13 +329,122 @@ void main() {
         expect(res, isNotNull);
         expect(res!.outcome, GachaPullOutcome.newAnimal);
       }
-      expect(shop.isGachaComplete(), isTrue);
-      expect(shop.getUnlockedGachaAnimals().length, 6);
+      expect(shop.isGachaComplete(seriesId: Shop.defaultGachaSeriesId), isTrue);
+      expect(
+        shop.getUnlockedGachaAnimals(seriesId: Shop.defaultGachaSeriesId).length,
+        6,
+      );
 
       // Pulling after collection complete returns null and spends 0 coins
       final coinsAfterComplete = shop.getCoins();
       expect(shop.pullGacha(rng: luckyRng), isNull);
       expect(shop.getCoins(), coinsAfterComplete);
+
+      shop.resetCosmeticsForTest(coins: 0);
+    });
+
+    test('Multi-series & limited-time Holiday Gacha enforces schedule, independent pity, and permanent keeps', () {
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 1500);
+
+      final beforeStart = DateTime.utc(2026, 12, 10, 23, 59);
+      final duringEvent = DateTime.utc(2026, 12, 20, 12, 0);
+      final afterExpiry = DateTime.utc(2027, 1, 11, 0, 1);
+
+      final holiday = Shop.getGachaSeriesById(Shop.holidayGachaSeriesId)!;
+      expect(holiday.isLimitedTime, isTrue);
+      expect(holiday.isActiveAt(beforeStart), isFalse);
+      expect(holiday.isActiveAt(duringEvent), isTrue);
+      expect(holiday.isActiveAt(afterExpiry), isFalse);
+      expect(holiday.formatRemainingAt(duringEvent), "21d left");
+      expect(holiday.formatRemainingAt(DateTime.utc(2027, 1, 9, 12, 0)), "1d 12h left");
+      expect(holiday.formatRemainingAt(DateTime.utc(2027, 1, 10, 19, 0)), "5h left");
+      expect(holiday.formatRemainingAt(afterExpiry), "Ended");
+
+      // Active list omits holiday before start & after expiry, includes both during event
+      expect(
+        shop.getActiveGachaSeries(now: beforeStart).map((s) => s.id),
+        [Shop.defaultGachaSeriesId],
+      );
+      expect(
+        shop.getActiveGachaSeries(now: duringEvent).map((s) => s.id),
+        [Shop.defaultGachaSeriesId, Shop.holidayGachaSeriesId],
+      );
+      expect(
+        shop.getActiveGachaSeries(now: afterExpiry).map((s) => s.id),
+        [Shop.defaultGachaSeriesId],
+      );
+
+      // Pulling limited-time series before start returns null and spends 0 coins
+      final unlucky = _FixedDoubleRandom(0.999);
+      expect(
+        shop.pullGacha(
+          seriesId: Shop.holidayGachaSeriesId,
+          rng: unlucky,
+          now: beforeStart,
+        ),
+        isNull,
+      );
+      expect(shop.getCoins(), 1500);
+
+      // Pull 4 misses on Holiday -> Holiday pity = 4, Classic pity stays 0!
+      for (int i = 0; i < 4; i++) {
+        final r = shop.pullGacha(
+          seriesId: Shop.holidayGachaSeriesId,
+          rng: unlucky,
+          now: duringEvent,
+        );
+        expect(r, isNotNull);
+        expect(r!.seriesId, Shop.holidayGachaSeriesId);
+        expect(r.outcome, isNot(GachaPullOutcome.newAnimal));
+      }
+      expect(shop.getGachaPity(seriesId: Shop.holidayGachaSeriesId), 4);
+      expect(shop.getGachaPity(seriesId: Shop.defaultGachaSeriesId), 0);
+
+      // Pull 2 misses on Classic -> Classic pity = 2, Holiday stays 4!
+      for (int i = 0; i < 2; i++) {
+        shop.pullGacha(
+          seriesId: Shop.defaultGachaSeriesId,
+          rng: unlucky,
+          now: duringEvent,
+        );
+      }
+      expect(shop.getGachaPity(seriesId: Shop.defaultGachaSeriesId), 2);
+      expect(shop.getGachaPity(seriesId: Shop.holidayGachaSeriesId), 4);
+
+      // Verify independent sync state payload tracks both series
+      final syncState = shop.buildGachaSeriesStatePayload();
+      expect(syncState[Shop.defaultGachaSeriesId], {"pity": 2, "totalPulls": 2});
+      expect(syncState[Shop.holidayGachaSeriesId], {"pity": 4, "totalPulls": 4});
+
+      // Pull 6 more on Holiday -> 10th pull triggers Holiday hard pity, unlocking a Holiday animal
+      // and resetting ONLY Holiday pity to 0 while Classic remains at 2!
+      GachaPullResult? lastHoliday;
+      for (int i = 0; i < 6; i++) {
+        lastHoliday = shop.pullGacha(
+          seriesId: Shop.holidayGachaSeriesId,
+          rng: unlucky,
+          now: duringEvent,
+        );
+      }
+      expect(lastHoliday!.outcome, GachaPullOutcome.newAnimal);
+      expect(lastHoliday.triggeredHardPity, isTrue);
+      expect(lastHoliday.animal!.seriesId, Shop.holidayGachaSeriesId);
+      expect(shop.getGachaPity(seriesId: Shop.holidayGachaSeriesId), 0);
+      expect(shop.getGachaPity(seriesId: Shop.defaultGachaSeriesId), 2);
+
+      // After event expires: pulling is blocked, BUT unlocked Holiday animal is kept forever!
+      final unlockedHolidayId = lastHoliday.animal!.id;
+      expect(
+        shop.pullGacha(
+          seriesId: Shop.holidayGachaSeriesId,
+          rng: _FixedDoubleRandom(0.01),
+          now: afterExpiry,
+        ),
+        isNull,
+      );
+      expect(shop.isUnlocked(unlockedHolidayId), isTrue);
+      expect(shop.getUnlockedAvatars(), contains(unlockedHolidayId));
 
       shop.resetCosmeticsForTest(coins: 0);
     });
