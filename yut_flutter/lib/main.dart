@@ -26,6 +26,7 @@ import 'widgets/profile_quests_dialog.dart';
 import 'widgets/shop_hub_dialog.dart';
 import 'widgets/snow_overlay.dart';
 import 'widgets/sticks_roll_overlay.dart';
+import 'widgets/word_frog_promo_card.dart';
 
 void updateMusicPlayback() {
   bool enabled = Shop.instance.getSoundEnabled();
@@ -3306,6 +3307,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             ),
                                           ],
                                         ),
+                                        const SizedBox(height: 16),
+                                        Divider(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.14),
+                                          height: 1,
+                                        ),
+                                        const SizedBox(height: 14),
+                                        const WordFrogPromoCard(),
                                       ],
                                     ),
                                   ),

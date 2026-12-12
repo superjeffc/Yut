@@ -16,6 +16,7 @@ import 'package:yut_flutter/widgets/board_preview_dialog.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
+import 'package:yut_flutter/widgets/word_frog_promo_card.dart';
 
 void main() {
   setUp(() {
@@ -1148,6 +1149,61 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
 
       shop.resetCosmeticsForTest(coins: 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Game Over panel displays clickable Word Frog promo link with bundled icon',
+        (WidgetTester tester) async {
+      // Verify bundled Word Frog mascot asset & canonical URL
+      await rootBundle.load(kWordFrogIconAsset);
+      expect(kWordFrogUrl, 'https://wordfrog.superjeffc.com');
+
+      bool tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: WordFrogPromoCard(onTap: () => tapped = true),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text("ANOTHER GAME BY JEFF"), findsOneWidget);
+      expect(find.text("Play Word Frog"), findsOneWidget);
+      expect(find.text("Daily word-guessing puzzle"), findsOneWidget);
+      await tester.tap(find.byType(WordFrogPromoCard));
+      await tester.pump();
+      expect(tapped, isTrue);
+
+      // Verify WordFrogPromoCard appears in GameScreen's Game Over overlay (offline vs AI)
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final controller = GameController(isComputerPlaying: true);
+      controller.isGameOver = true;
+      controller.winnerIndex = 0;
+      controller.lastAwardedCoins = 3;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider.value(
+            value: controller,
+            child: const GameScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text("GAME OVER"), findsOneWidget);
+      expect(find.text("PLAY AGAIN"), findsOneWidget);
+      expect(find.byType(WordFrogPromoCard), findsOneWidget);
+
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

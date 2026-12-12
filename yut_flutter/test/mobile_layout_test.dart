@@ -240,7 +240,7 @@ void main() {
         expect(find.text("Copy Code"), findsOneWidget);
         expect(find.text("Copy Link"), findsOneWidget);
 
-        // Now verify Game Over Modal with Rematch + Quit buttons at this viewport
+        // Now verify Game Over Modal with Rematch + Quit + Word Frog promo at this viewport
         controller.waitingForOpponent = false;
         controller.isGameOver = true;
         controller.winnerIndex = 0;
@@ -249,6 +249,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text("GAME OVER"), findsOneWidget);
         expect(find.text("QUIT"), findsOneWidget);
+        expect(find.text("Play Word Frog"), findsOneWidget);
+        expect(find.text("ANOTHER GAME BY JEFF"), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
       });

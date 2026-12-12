@@ -29,7 +29,12 @@ void removeLoader() {
 
 void openExternalUrl(String url) {
   try {
-    _window.callMethod('open'.toJS, url.toJS);
+    _window.callMethod(
+      'open'.toJS,
+      url.toJS,
+      '_blank'.toJS,
+      'noopener,noreferrer'.toJS,
+    );
   } catch (_) {}
 }
 
