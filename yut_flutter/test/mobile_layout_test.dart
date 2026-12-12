@@ -434,11 +434,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text("FREE STARTER"), findsOneWidget);
         expect(find.text("Tap to hop"), findsOneWidget);
-        expect(find.text("Goal"), findsOneWidget);
-        // Switch pose to 4× and Goal, verify zero overflow
+        expect(find.text("4×"), findsOneWidget);
+        expect(find.text("Goal"), findsNothing);
+        // Switch pose to 4× and 3×, verify zero overflow
         await tester.tap(find.text("4×"));
         await tester.pumpAndSettle();
-        await tester.tap(find.text("Goal"));
+        await tester.tap(find.text("3×"));
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.close));
         await tester.pumpAndSettle();

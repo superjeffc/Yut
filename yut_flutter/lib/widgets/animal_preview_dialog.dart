@@ -6,7 +6,7 @@ import '../domain/sound_service.dart';
 
 /// Opens a large, crisp splash-art preview modal for any avatar (Shop or Gacha,
 /// locked or unlocked) so players can inspect the full-body illustration, stack
-/// poses, victory medal art, rarity/series info, and optionally buy or equip it.
+/// poses, rarity/series info, and optionally buy or equip it.
 Future<void> showAnimalSplashPreviewDialog(
   BuildContext context, {
   required String animalId,
@@ -31,8 +31,7 @@ enum _PreviewPose {
   single,
   stack2,
   stack3,
-  stack4,
-  goal;
+  stack4;
 
   String get label {
     switch (this) {
@@ -44,12 +43,10 @@ enum _PreviewPose {
         return "3×";
       case _PreviewPose.stack4:
         return "4×";
-      case _PreviewPose.goal:
-        return "Goal";
     }
   }
 
-  int? get stackValue {
+  int get stackValue {
     switch (this) {
       case _PreviewPose.single:
         return 1;
@@ -59,8 +56,6 @@ enum _PreviewPose {
         return 3;
       case _PreviewPose.stack4:
         return 4;
-      case _PreviewPose.goal:
-        return null;
     }
   }
 }
@@ -113,11 +108,10 @@ class _AnimalSplashPreviewDialogState
     final orderedPaths = <String>{
       // Prioritize 1x idle + hop frames first so the initial tap is instant
       ...shop.getJumpFrames(widget.animalId, 1),
-      // Next prioritize the resting pose for each tab (2x, 3x, 4x, Goal)
+      // Next prioritize the resting pose for each stack tab (2x, 3x, 4x)
       shop.getImagePath(widget.animalId, 2),
       shop.getImagePath(widget.animalId, 3),
       shop.getImagePath(widget.animalId, 4),
-      shop.getGoalImagePath(widget.animalId),
       // Finally warm up remaining hop frames for stacked poses
       ...shop.getJumpFrames(widget.animalId, 2),
       ...shop.getJumpFrames(widget.animalId, 3),
@@ -163,9 +157,6 @@ class _AnimalSplashPreviewDialogState
 
   String _currentAssetPath(Shop shop) {
     final stack = _pose.stackValue;
-    if (stack == null) {
-      return shop.getGoalImagePath(widget.animalId);
-    }
     if (_isHopping) {
       final frames = shop.getJumpFrames(widget.animalId, stack);
       return frames[_hopFrameIndex.clamp(0, frames.length - 1)];
@@ -218,7 +209,6 @@ class _AnimalSplashPreviewDialogState
     final double dialogMaxWidth = min(mq.width - 28, 390.0);
     final double stageHeight = min(240.0, max(140.0, mq.height * 0.33));
     final double artSize = stageHeight - 24.0;
-    final bool isGoalHop = _pose == _PreviewPose.goal && _isHopping;
 
     final nowUtc = DateTime.now().toUtc();
     final bool seriesActive = series != null && series.isActiveAt(nowUtc);
@@ -371,25 +361,17 @@ class _AnimalSplashPreviewDialogState
                               ),
                             ),
                             // Full-size crisp animal splash art
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 110),
-                              transform: Matrix4.translationValues(
-                                0,
-                                isGoalHop ? -14.0 : 0.0,
-                                0,
-                              ),
-                              child: Image.asset(
-                                _currentAssetPath(shop),
-                                width: artSize,
-                                height: artSize,
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                                filterQuality: FilterQuality.medium,
-                                errorBuilder: (_, _, _) => Icon(
-                                  Icons.pets,
-                                  color: accentColor,
-                                  size: artSize * 0.5,
-                                ),
+                            Image.asset(
+                              _currentAssetPath(shop),
+                              width: artSize,
+                              height: artSize,
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                              filterQuality: FilterQuality.medium,
+                              errorBuilder: (_, _, _) => Icon(
+                                Icons.pets,
+                                color: accentColor,
+                                size: artSize * 0.5,
                               ),
                             ),
                             Positioned(
@@ -432,7 +414,7 @@ class _AnimalSplashPreviewDialogState
                   ),
                   const SizedBox(height: 10),
 
-                  // Pose / Stack Preview Selector (1×, 2×, 3×, 4×, Goal)
+                  // Pose / Stack Preview Selector (1×, 2×, 3×, 4×)
                   Container(
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(

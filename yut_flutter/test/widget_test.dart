@@ -1044,10 +1044,11 @@ void main() {
       );
       expect(splashImg.gaplessPlayback, isTrue);
 
-      // Switch stack poses and tap to hop
+      // Switch stack poses (1×–4×; Goal preview omitted)
+      expect(find.text("Goal"), findsNothing);
       await tester.tap(find.text("2×"));
       await tester.pumpAndSettle();
-      await tester.tap(find.text("Goal"));
+      await tester.tap(find.text("4×"));
       await tester.pumpAndSettle();
       await tester.tap(find.text("1×"));
       await tester.pumpAndSettle();
