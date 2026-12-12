@@ -1032,6 +1032,18 @@ void main() {
       expect(find.text("LOCKED"), findsOneWidget);
       expect(find.text("UNLOCK FOR 35 COINS"), findsOneWidget);
 
+      // Verify splash art image uses gaplessPlayback so first-time hop/pose swaps never flash blank
+      final splashImg = tester.widget<Image>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is AssetImage &&
+              (w.image as AssetImage).assetName ==
+                  shop.getImagePath("Rabbit", 1),
+        ),
+      );
+      expect(splashImg.gaplessPlayback, isTrue);
+
       // Switch stack poses and tap to hop
       await tester.tap(find.text("2×"));
       await tester.pumpAndSettle();

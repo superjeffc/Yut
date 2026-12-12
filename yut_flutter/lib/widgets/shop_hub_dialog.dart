@@ -338,6 +338,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                                       width: 108,
                                       height: 108,
                                       fit: BoxFit.contain,
+                                      gaplessPlayback: true,
                                       errorBuilder: (_, _, _) => Icon(
                                         Icons.pets,
                                         color: accentColor,

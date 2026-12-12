@@ -89,6 +89,44 @@ class _AnimalSplashPreviewDialogState
   int _hopFrameIndex = 0;
   Timer? _hopTimer;
   bool _isHopping = false;
+  bool _precached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_precached) {
+      _precached = true;
+      _precacheAnimalFrames();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimalSplashPreviewDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animalId != widget.animalId) {
+      _precacheAnimalFrames();
+    }
+  }
+
+  void _precacheAnimalFrames() {
+    final shop = Shop.instance;
+    final orderedPaths = <String>{
+      // Prioritize 1x idle + hop frames first so the initial tap is instant
+      ...shop.getJumpFrames(widget.animalId, 1),
+      // Next prioritize the resting pose for each tab (2x, 3x, 4x, Goal)
+      shop.getImagePath(widget.animalId, 2),
+      shop.getImagePath(widget.animalId, 3),
+      shop.getImagePath(widget.animalId, 4),
+      shop.getGoalImagePath(widget.animalId),
+      // Finally warm up remaining hop frames for stacked poses
+      ...shop.getJumpFrames(widget.animalId, 2),
+      ...shop.getJumpFrames(widget.animalId, 3),
+      ...shop.getJumpFrames(widget.animalId, 4),
+    };
+    for (final path in orderedPaths) {
+      precacheImage(AssetImage(path), context).catchError((_) {});
+    }
+  }
 
   @override
   void dispose() {
@@ -345,6 +383,7 @@ class _AnimalSplashPreviewDialogState
                                 width: artSize,
                                 height: artSize,
                                 fit: BoxFit.contain,
+                                gaplessPlayback: true,
                                 filterQuality: FilterQuality.medium,
                                 errorBuilder: (_, _, _) => Icon(
                                   Icons.pets,
