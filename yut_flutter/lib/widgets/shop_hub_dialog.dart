@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
 import 'animal_preview_dialog.dart';
+import 'board_preview_dialog.dart';
 
 Future<void> showShopHubDialog(
   BuildContext context, {
@@ -1122,105 +1123,153 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                Stack(
-                  children: [
-                    Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isEquipped
-                              ? const Color(0xFF56AFC1)
-                              : Colors.white24,
-                          width: isEquipped ? 2 : 1,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8.5),
-                        child: Image.asset(
-                          bg.assetPath,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(color: accent),
-                        ),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => showBoardPreviewDialog(
+                      context,
+                      background: bg,
+                      onChanged: _notifyChanged,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Tooltip(
+                            message: "Preview board",
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Container(
+                                  width: 54,
+                                  height: 54,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isEquipped
+                                          ? const Color(0xFF56AFC1)
+                                          : Colors.white24,
+                                      width: isEquipped ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8.5),
+                                    child: Image.asset(
+                                      bg.assetPath,
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                      errorBuilder: (_, _, _) =>
+                                          Container(color: accent),
+                                    ),
+                                  ),
+                                ),
+                                if (bg.particleStyle !=
+                                    BoardParticleStyle.none)
+                                  Positioned(
+                                    right: 3,
+                                    top: 3,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black
+                                            .withValues(alpha: 0.68),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.auto_awesome,
+                                        color: Colors.amberAccent,
+                                        size: 10,
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1F2D3A)
+                                          .withValues(alpha: 0.92),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white30,
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.zoom_in,
+                                      color: Colors.white70,
+                                      size: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  bg.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  bg.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                if (!isOwned)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.monetization_on,
+                                          color: Colors.amber, size: 13),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        "${bg.cost} coins",
+                                        style: const TextStyle(
+                                          color: Colors.amberAccent,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Text(
+                                    isEquipped
+                                        ? "Equipped on Game Board"
+                                        : "Owned",
+                                    style: TextStyle(
+                                      color: isEquipped
+                                          ? const Color(0xFF7DD3FC)
+                                          : Colors.greenAccent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (bg.particleStyle != BoardParticleStyle.none)
-                      Positioned(
-                        right: 3,
-                        bottom: 3,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.auto_awesome,
-                            color: Colors.amberAccent,
-                            size: 11,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        bg.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        bg.subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
-                          height: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      if (!isOwned)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.monetization_on,
-                                color: Colors.amber, size: 13),
-                            const SizedBox(width: 3),
-                            Text(
-                              "${bg.cost} coins",
-                              style: const TextStyle(
-                                color: Colors.amberAccent,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        Text(
-                          isEquipped ? "Equipped on Game Board" : "Owned",
-                          style: TextStyle(
-                            color: isEquipped
-                                ? const Color(0xFF7DD3FC)
-                                : Colors.greenAccent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                    ],
                   ),
                 ),
                 const SizedBox(width: 6),

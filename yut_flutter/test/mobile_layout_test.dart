@@ -444,6 +444,16 @@ void main() {
         await tester.tap(find.byIcon(Icons.close));
         await tester.pumpAndSettle();
 
+        // Switch to Boards tab and tap a board to open large Board Preview (zero overflow!)
+        await tester.tap(find.text("Boards"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Classic Snow"));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text("DEFAULT BOARD"), findsOneWidget);
+        expect(find.text("Clean Art"), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pump(const Duration(milliseconds: 250));
+
         // Switch to Gacha tab
         await tester.tap(find.text("Gacha"));
         await tester.pumpAndSettle();

@@ -12,6 +12,7 @@ import 'package:yut_flutter/domain/shop.dart';
 import 'package:yut_flutter/main.dart';
 import 'package:yut_flutter/widgets/ambient_board_particles.dart';
 import 'package:yut_flutter/widgets/animal_preview_dialog.dart';
+import 'package:yut_flutter/widgets/board_preview_dialog.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
@@ -1084,6 +1085,67 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
+
+      shop.resetCosmeticsForTest(coins: 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Board background preview shows live particles, view toggle, unlock/equip, and landscape layout',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(667, 375);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 200);
+      final sakura = Shop.getBackgroundById("sakura_garden");
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showBoardPreviewDialog(
+                  ctx,
+                  background: sakura,
+                ),
+                child: const Text("OPEN_BOARD"),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text("OPEN_BOARD"));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text("Sakura Garden"), findsOneWidget);
+      expect(find.text("SAKURA PETALS"), findsOneWidget);
+      expect(find.text("Board View"), findsOneWidget);
+      expect(find.text("Clean Art"), findsOneWidget);
+      expect(find.byType(AmbientBoardParticles), findsOneWidget);
+
+      // Toggle Clean Art and back to Board View
+      await tester.ensureVisible(find.text("Clean Art"));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text("Clean Art"));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.text("Board View"));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Unlock Sakura Garden (120 coins) right from the preview modal -> auto-equips!
+      await tester.ensureVisible(find.text("UNLOCK FOR 120 COINS"));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text("UNLOCK FOR 120 COINS"));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(shop.isBackgroundUnlocked("sakura_garden"), isTrue);
+      expect(shop.getSelectedBackgroundId(), "sakura_garden");
+      expect(shop.getCoins(), 80);
+      expect(find.text("EQUIPPED ON GAME BOARD"), findsOneWidget);
+
+      // Pinned close button stays reachable even when scrolled down
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump(const Duration(milliseconds: 250));
 
       shop.resetCosmeticsForTest(coins: 0);
       await tester.pumpWidget(const SizedBox.shrink());
