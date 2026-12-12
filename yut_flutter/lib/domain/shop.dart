@@ -128,17 +128,27 @@ class GachaAnimalInfo {
   int get duplicateRefund => rarity.duplicateRefund;
 }
 
+enum GachaSeriesIcon {
+  sparkle,
+  snowflake,
+  celebration,
+}
+
 class GachaSeries {
   final String id;
   final String name;
   final String shortName;
   final String subtitle;
   final String? badgeLabel;
+  final GachaSeriesIcon iconStyle;
   final int pullCost;
   final int softPityStart;
   final int hardPity;
   final DateTime? startsAtUtc;
   final DateTime? endsAtUtc;
+  /// Optional 1..12 calendar month for annual recurring limited-time banners
+  /// (e.g., 12 = every December from Dec 1 to Jan 1 UTC, 1 = every January).
+  final int? recurringMonth;
   final int accentColorValue;
   final int secondaryColorValue;
   final List<GachaAnimalInfo> animals;
@@ -149,28 +159,108 @@ class GachaSeries {
     required this.shortName,
     required this.subtitle,
     this.badgeLabel,
+    this.iconStyle = GachaSeriesIcon.sparkle,
     this.pullCost = 30,
     this.softPityStart = 7,
     this.hardPity = 10,
     this.startsAtUtc,
     this.endsAtUtc,
+    this.recurringMonth,
     required this.accentColorValue,
     required this.secondaryColorValue,
     required this.animals,
   });
 
-  bool get isLimitedTime => startsAtUtc != null || endsAtUtc != null;
+  bool get isLimitedTime =>
+      startsAtUtc != null || endsAtUtc != null || recurringMonth != null;
+
+  static const List<String> _monthNames = [
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+
+  String? get recurringMonthName =>
+      (recurringMonth != null && recurringMonth! >= 1 && recurringMonth! <= 12)
+          ? _monthNames[recurringMonth!]
+          : null;
 
   bool isActiveAt(DateTime nowUtc) {
     final utc = nowUtc.toUtc();
     if (startsAtUtc != null && utc.isBefore(startsAtUtc!)) return false;
     if (endsAtUtc != null && !utc.isBefore(endsAtUtc!)) return false;
+    if (recurringMonth != null && utc.month != recurringMonth) return false;
     return true;
   }
 
+  DateTime? activeWindowEndAt(DateTime nowUtc) {
+    final utc = nowUtc.toUtc();
+    if (recurringMonth != null) {
+      if (!isActiveAt(utc)) return null;
+      final monthEnd = recurringMonth == 12
+          ? DateTime.utc(utc.year + 1, 1, 1)
+          : DateTime.utc(utc.year, recurringMonth! + 1, 1);
+      if (endsAtUtc != null && endsAtUtc!.isBefore(monthEnd)) {
+        return endsAtUtc!;
+      }
+      return monthEnd;
+    }
+    return endsAtUtc;
+  }
+
+  DateTime? nextWindowStartAt(DateTime nowUtc) {
+    final utc = nowUtc.toUtc();
+    if (isActiveAt(utc)) return null;
+    if (endsAtUtc != null && !utc.isBefore(endsAtUtc!)) return null;
+    if (recurringMonth == null) {
+      if (startsAtUtc != null && utc.isBefore(startsAtUtc!)) {
+        return startsAtUtc;
+      }
+      return null;
+    }
+    final anchor = (startsAtUtc != null && utc.isBefore(startsAtUtc!))
+        ? startsAtUtc!
+        : utc;
+    int targetYear = anchor.year;
+    if (anchor.month > recurringMonth!) {
+      targetYear += 1;
+    } else if (anchor.month == recurringMonth!) {
+      if (startsAtUtc != null && utc.isBefore(startsAtUtc!)) {
+        return startsAtUtc;
+      }
+      targetYear += 1;
+    }
+    final candidate = DateTime.utc(targetYear, recurringMonth!, 1);
+    if (startsAtUtc != null && candidate.isBefore(startsAtUtc!)) {
+      return startsAtUtc;
+    }
+    if (endsAtUtc != null && !candidate.isBefore(endsAtUtc!)) {
+      return null;
+    }
+    return candidate;
+  }
+
   Duration? remainingAt(DateTime nowUtc) {
+    if (!isLimitedTime) return null;
+    final utc = nowUtc.toUtc();
+    if (recurringMonth != null) {
+      final end = activeWindowEndAt(utc);
+      if (end == null) return Duration.zero;
+      final diff = end.difference(utc);
+      return diff.isNegative ? Duration.zero : diff;
+    }
     if (endsAtUtc == null) return null;
-    final diff = endsAtUtc!.difference(nowUtc.toUtc());
+    final diff = endsAtUtc!.difference(utc);
     return diff.isNegative ? Duration.zero : diff;
   }
 
@@ -244,9 +334,28 @@ class Shop {
 
   static const String defaultGachaSeriesId = "classic_critters";
   static const String holidayGachaSeriesId = "winter_holiday_2026";
+  static const String newYearGachaSeriesId = "new_year_january";
   static const int gachaPullCost = 30;
   static const int gachaSoftPityStart = 7;
   static const int gachaHardPity = 10;
+
+  static const Map<String, String> shopAnimalTaglines = {
+    "Seal": "Friendly whiskered starter ready to splash across the board",
+    "Penguin": "Waddling snowy starter always dressed for a cozy match",
+    "Rabbit": "Bouncy cotton-tail hopper built for speedy shortcuts",
+    "Bird": "Cheerful little songbird chirping for extra Yut rolls",
+    "Hedgehog": "Spiky tiny adventurer with a soft and sunny heart",
+    "Cat": "Curious purring tactician eyeing every corner shortcut",
+    "Fennec-Fox": "Big-eared desert buddy who hears lucky rolls coming",
+    "Otter": "Playful riverside friend gliding smoothly toward the finish",
+    "Polar-Bear": "Gentle snow giant strolling calmly to victory",
+    "Shiba": "Loyal golden pup with peak confidence and curled tail",
+    "Leopard": "Sleek spotted sprinter pouncing on bold captures",
+    "Panda": "Chill bamboo snacker rolling Yut without breaking a sweat",
+    "Husky": "Energetic snow-sled champion howling for a Mo (+5)",
+    "Red-Panda": "Fluffy cinnamon acrobat with a striped lucky tail",
+    "Capybara": "Unbothered zen master balancing a tiny citrus on its head",
+  };
 
   final Map<String, int> costs = {
     "Seal": 0,
@@ -334,13 +443,14 @@ class Shop {
       id: holidayGachaSeriesId,
       name: "Winter Holiday Capsule",
       shortName: "Holiday",
-      subtitle: "Limited-Time Holiday Series • Keep Forever!",
+      subtitle: "Limited-Time December Series • Keep Forever!",
       badgeLabel: "HOLIDAY",
+      iconStyle: GachaSeriesIcon.snowflake,
       pullCost: 30,
       softPityStart: 7,
       hardPity: 10,
       startsAtUtc: DateTime.utc(2026, 12, 11, 0, 0),
-      endsAtUtc: DateTime.utc(2027, 1, 11, 0, 0),
+      recurringMonth: 12,
       accentColorValue: 0xFFE11D48,
       secondaryColorValue: 0xFF34D399,
       animals: const [
@@ -391,6 +501,71 @@ class Shop {
           assetPrefix: "snowbunny",
           rarity: GachaRarity.mythic,
           tagline: "Frosty holiday bunny in a tiny snowman top hat",
+        ),
+      ],
+    ),
+    GachaSeries(
+      id: newYearGachaSeriesId,
+      name: "New Year Capsule",
+      shortName: "New Year",
+      subtitle: "Limited-Time January Series • Keep Forever!",
+      badgeLabel: "NEW YEAR",
+      iconStyle: GachaSeriesIcon.celebration,
+      pullCost: 30,
+      softPityStart: 7,
+      hardPity: 10,
+      startsAtUtc: DateTime.utc(2027, 1, 1, 0, 0),
+      recurringMonth: 1,
+      accentColorValue: 0xFFD97706,
+      secondaryColorValue: 0xFFFDE68A,
+      animals: const [
+        GachaAnimalInfo(
+          id: "Snow-Monkey",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Snow Monkey",
+          assetPrefix: "snowmonkey",
+          rarity: GachaRarity.rare,
+          tagline: "Rosy-cheeked winter macaque relaxing with a warm spa towel",
+        ),
+        GachaAnimalInfo(
+          id: "Lucky-Magpie",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Lucky Magpie",
+          assetPrefix: "luckymagpie",
+          rarity: GachaRarity.rare,
+          tagline: "Cheerful Korean New Year magpie bringing lucky news",
+        ),
+        GachaAnimalInfo(
+          id: "Hanbok-Tiger",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Hanbok Tiger",
+          assetPrefix: "hanboktiger",
+          rarity: GachaRarity.epic,
+          tagline: "Playful Korean tiger cub dressed in festive New Year silk",
+        ),
+        GachaAnimalInfo(
+          id: "Red-Crane",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Red Crane",
+          assetPrefix: "redcrane",
+          rarity: GachaRarity.epic,
+          tagline: "Graceful snowy crane carrying a golden New Year charm",
+        ),
+        GachaAnimalInfo(
+          id: "Lucky-Lamb",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Lucky Lamb",
+          assetPrefix: "luckylamb",
+          rarity: GachaRarity.mythic,
+          tagline: "Cloud-soft golden-horned lamb bearing a lucky fortune pouch",
+        ),
+        GachaAnimalInfo(
+          id: "Golden-Lion",
+          seriesId: newYearGachaSeriesId,
+          displayName: "Golden Lion",
+          assetPrefix: "goldenlion",
+          rarity: GachaRarity.mythic,
+          tagline: "Festive New Year lion cub bringing prosperity & bold rolls",
         ),
       ],
     ),
@@ -521,13 +696,20 @@ class Shop {
     "Tanuki": "tanuki",
     "Sea-Bunny": "seabunny",
     "Baby-Dragon": "babydragon",
-    // Gacha-exclusive cute animals (Winter Holiday 2026)
+    // Gacha-exclusive cute animals (Winter Holiday — December Recurring)
     "Reindeer": "reindeer",
     "Snow-Owl": "snowowl",
     "Ginger-Bear": "gingerbear",
     "Festive-Cat": "festivecat",
     "Arctic-Fox": "arcticfox",
     "Snow-Bunny": "snowbunny",
+    // Gacha-exclusive cute animals (New Year — January Recurring)
+    "Snow-Monkey": "snowmonkey",
+    "Lucky-Magpie": "luckymagpie",
+    "Hanbok-Tiger": "hanboktiger",
+    "Red-Crane": "redcrane",
+    "Lucky-Lamb": "luckylamb",
+    "Golden-Lion": "goldenlion",
   };
 
   static const List<DailyQuest> dailyQuests = [
@@ -817,7 +999,14 @@ class Shop {
   String getAnimalDisplayName(String animal) {
     final gacha = getGachaAnimalInfo(animal);
     if (gacha != null) return gacha.displayName;
-    return animal;
+    return animal.replaceAll("-", " ");
+  }
+
+  String getAnimalTagline(String animal) {
+    final gacha = getGachaAnimalInfo(animal);
+    if (gacha != null) return gacha.tagline;
+    return shopAnimalTaglines[animal] ??
+        "Adorable Yut Nori companion ready for the board";
   }
 
   bool isUnlocked(String animal) {

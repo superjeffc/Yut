@@ -11,6 +11,7 @@ import 'package:yut_flutter/domain/player.dart';
 import 'package:yut_flutter/domain/shop.dart';
 import 'package:yut_flutter/main.dart';
 import 'package:yut_flutter/widgets/ambient_board_particles.dart';
+import 'package:yut_flutter/widgets/animal_preview_dialog.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
@@ -170,7 +171,7 @@ void main() {
       expect(shop.canClaimQuest("captures"), isFalse);
     });
 
-    test('Avatar shop has updated pricing, 15 shop + 12 multi-series gacha space-free avatars, and all sprite assets bundled', () async {
+    test('Avatar shop has updated pricing, 15 shop + 18 multi-series gacha space-free avatars, and all sprite assets bundled', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final shop = Shop.instance;
       const expectedShopAnimals = [
@@ -206,15 +207,28 @@ void main() {
         "Arctic-Fox",
         "Snow-Bunny",
       ];
+      const expectedNewYearGacha = [
+        "Snow-Monkey",
+        "Lucky-Magpie",
+        "Hanbok-Tiger",
+        "Red-Crane",
+        "Lucky-Lamb",
+        "Golden-Lion",
+      ];
 
       expect(shop.costs.keys.toList(), expectedShopAnimals);
       expect(
         Shop.gachaAnimals.map((g) => g.id).toList(),
-        [...expectedClassicGacha, ...expectedHolidayGacha],
+        [...expectedClassicGacha, ...expectedHolidayGacha, ...expectedNewYearGacha],
       );
       expect(
         shop.assetPrefixes.keys.toList(),
-        [...expectedShopAnimals, ...expectedClassicGacha, ...expectedHolidayGacha],
+        [
+          ...expectedShopAnimals,
+          ...expectedClassicGacha,
+          ...expectedHolidayGacha,
+          ...expectedNewYearGacha,
+        ],
       );
       expect(shop.costs["Seal"], 0);
       expect(shop.costs["Penguin"], 0);
@@ -343,39 +357,80 @@ void main() {
       shop.resetCosmeticsForTest(coins: 0);
     });
 
-    test('Multi-series & limited-time Holiday Gacha enforces schedule, independent pity, and permanent keeps', () {
+    test('Multi-series recurring December Holiday & January New Year Gacha enforce monthly rotation, independent pity, and permanent keeps', () {
       final shop = Shop.instance;
-      shop.resetCosmeticsForTest(coins: 1500);
+      shop.resetCosmeticsForTest(coins: 2000);
 
       final beforeStart = DateTime.utc(2026, 12, 10, 23, 59);
-      final duringEvent = DateTime.utc(2026, 12, 20, 12, 0);
-      final afterExpiry = DateTime.utc(2027, 1, 11, 0, 1);
+      final duringDec2026 = DateTime.utc(2026, 12, 20, 12, 0);
+      final dec31Evening = DateTime.utc(2026, 12, 31, 19, 0);
+      final jan1Start2027 = DateTime.utc(2027, 1, 1, 0, 0);
+      final duringJan2027 = DateTime.utc(2027, 1, 15, 12, 0);
+      final feb1AfterJan = DateTime.utc(2027, 2, 1, 0, 0);
+      final nextDec2027 = DateTime.utc(2027, 12, 1, 0, 0);
+      final nextJan2028 = DateTime.utc(2028, 1, 1, 0, 0);
 
       final holiday = Shop.getGachaSeriesById(Shop.holidayGachaSeriesId)!;
-      expect(holiday.isLimitedTime, isTrue);
-      expect(holiday.isActiveAt(beforeStart), isFalse);
-      expect(holiday.isActiveAt(duringEvent), isTrue);
-      expect(holiday.isActiveAt(afterExpiry), isFalse);
-      expect(holiday.formatRemainingAt(duringEvent), "21d left");
-      expect(holiday.formatRemainingAt(DateTime.utc(2027, 1, 9, 12, 0)), "1d 12h left");
-      expect(holiday.formatRemainingAt(DateTime.utc(2027, 1, 10, 19, 0)), "5h left");
-      expect(holiday.formatRemainingAt(afterExpiry), "Ended");
+      final newYear = Shop.getGachaSeriesById(Shop.newYearGachaSeriesId)!;
 
-      // Active list omits holiday before start & after expiry, includes both during event
+      // Winter Holiday ends at end of December (Jan 1 00:00 UTC) and recurs every December!
+      expect(holiday.isLimitedTime, isTrue);
+      expect(holiday.recurringMonth, 12);
+      expect(holiday.isActiveAt(beforeStart), isFalse);
+      expect(holiday.isActiveAt(duringDec2026), isTrue);
+      expect(holiday.isActiveAt(dec31Evening), isTrue);
+      expect(holiday.isActiveAt(jan1Start2027), isFalse);
+      expect(holiday.isActiveAt(feb1AfterJan), isFalse);
+      expect(holiday.isActiveAt(nextDec2027), isTrue); // Saved for next December!
+      expect(holiday.activeWindowEndAt(duringDec2026), DateTime.utc(2027, 1, 1));
+      expect(holiday.activeWindowEndAt(nextDec2027), DateTime.utc(2028, 1, 1));
+      expect(holiday.formatRemainingAt(duringDec2026), "11d left");
+      expect(holiday.formatRemainingAt(DateTime.utc(2026, 12, 30, 12, 0)), "1d 12h left");
+      expect(holiday.formatRemainingAt(dec31Evening), "5h left");
+      expect(holiday.formatRemainingAt(jan1Start2027), "Ended");
+      expect(holiday.nextWindowStartAt(jan1Start2027), DateTime.utc(2027, 12, 1));
+
+      // New Year Capsule is prepared for January 2027 and recurs every January!
+      expect(newYear.isLimitedTime, isTrue);
+      expect(newYear.recurringMonth, 1);
+      expect(newYear.isActiveAt(duringDec2026), isFalse);
+      expect(newYear.isActiveAt(jan1Start2027), isTrue);
+      expect(newYear.isActiveAt(duringJan2027), isTrue);
+      expect(newYear.isActiveAt(feb1AfterJan), isFalse);
+      expect(newYear.isActiveAt(nextDec2027), isFalse);
+      expect(newYear.isActiveAt(nextJan2028), isTrue);
+      expect(newYear.activeWindowEndAt(duringJan2027), DateTime.utc(2027, 2, 1));
+      expect(newYear.formatRemainingAt(jan1Start2027), "31d left");
+      expect(newYear.formatRemainingAt(feb1AfterJan), "Ended");
+      expect(newYear.nextWindowStartAt(duringDec2026), DateTime.utc(2027, 1, 1));
+
+      // Active series rotate seamlessly across months
       expect(
         shop.getActiveGachaSeries(now: beforeStart).map((s) => s.id),
         [Shop.defaultGachaSeriesId],
       );
       expect(
-        shop.getActiveGachaSeries(now: duringEvent).map((s) => s.id),
+        shop.getActiveGachaSeries(now: duringDec2026).map((s) => s.id),
         [Shop.defaultGachaSeriesId, Shop.holidayGachaSeriesId],
       );
       expect(
-        shop.getActiveGachaSeries(now: afterExpiry).map((s) => s.id),
+        shop.getActiveGachaSeries(now: jan1Start2027).map((s) => s.id),
+        [Shop.defaultGachaSeriesId, Shop.newYearGachaSeriesId],
+      );
+      expect(
+        shop.getActiveGachaSeries(now: feb1AfterJan).map((s) => s.id),
         [Shop.defaultGachaSeriesId],
       );
+      expect(
+        shop.getActiveGachaSeries(now: nextDec2027).map((s) => s.id),
+        [Shop.defaultGachaSeriesId, Shop.holidayGachaSeriesId],
+      );
+      expect(
+        shop.getActiveGachaSeries(now: nextJan2028).map((s) => s.id),
+        [Shop.defaultGachaSeriesId, Shop.newYearGachaSeriesId],
+      );
 
-      // Pulling limited-time series before start returns null and spends 0 coins
+      // Pulling limited-time series outside its active month returns null and spends 0 coins
       final unlucky = _FixedDoubleRandom(0.999);
       expect(
         shop.pullGacha(
@@ -385,14 +440,22 @@ void main() {
         ),
         isNull,
       );
-      expect(shop.getCoins(), 1500);
+      expect(
+        shop.pullGacha(
+          seriesId: Shop.newYearGachaSeriesId,
+          rng: unlucky,
+          now: duringDec2026,
+        ),
+        isNull,
+      );
+      expect(shop.getCoins(), 2000);
 
       // Pull 4 misses on Holiday -> Holiday pity = 4, Classic pity stays 0!
       for (int i = 0; i < 4; i++) {
         final r = shop.pullGacha(
           seriesId: Shop.holidayGachaSeriesId,
           rng: unlucky,
-          now: duringEvent,
+          now: duringDec2026,
         );
         expect(r, isNotNull);
         expect(r!.seriesId, Shop.holidayGachaSeriesId);
@@ -406,7 +469,7 @@ void main() {
         shop.pullGacha(
           seriesId: Shop.defaultGachaSeriesId,
           rng: unlucky,
-          now: duringEvent,
+          now: duringDec2026,
         );
       }
       expect(shop.getGachaPity(seriesId: Shop.defaultGachaSeriesId), 2);
@@ -424,7 +487,7 @@ void main() {
         lastHoliday = shop.pullGacha(
           seriesId: Shop.holidayGachaSeriesId,
           rng: unlucky,
-          now: duringEvent,
+          now: duringDec2026,
         );
       }
       expect(lastHoliday!.outcome, GachaPullOutcome.newAnimal);
@@ -433,18 +496,39 @@ void main() {
       expect(shop.getGachaPity(seriesId: Shop.holidayGachaSeriesId), 0);
       expect(shop.getGachaPity(seriesId: Shop.defaultGachaSeriesId), 2);
 
-      // After event expires: pulling is blocked, BUT unlocked Holiday animal is kept forever!
+      // On Jan 1 2027: Holiday pulling is blocked (until next Dec), unlocked Holiday animal is kept forever,
+      // AND New Year Capsule is now pullable with its own independent pity!
       final unlockedHolidayId = lastHoliday.animal!.id;
       expect(
         shop.pullGacha(
           seriesId: Shop.holidayGachaSeriesId,
           rng: _FixedDoubleRandom(0.01),
-          now: afterExpiry,
+          now: jan1Start2027,
         ),
         isNull,
       );
       expect(shop.isUnlocked(unlockedHolidayId), isTrue);
       expect(shop.getUnlockedAvatars(), contains(unlockedHolidayId));
+
+      final janPull = shop.pullGacha(
+        seriesId: Shop.newYearGachaSeriesId,
+        rng: _FixedDoubleRandom(0.01),
+        now: jan1Start2027,
+      );
+      expect(janPull, isNotNull);
+      expect(janPull!.outcome, GachaPullOutcome.newAnimal);
+      expect(janPull.animal!.seriesId, Shop.newYearGachaSeriesId);
+      expect(shop.isUnlocked(janPull.animal!.id), isTrue);
+
+      // Next December (Dec 1, 2027): Holiday series automatically returns and is pullable again!
+      final nextDecPull = shop.pullGacha(
+        seriesId: Shop.holidayGachaSeriesId,
+        rng: _FixedDoubleRandom(0.01),
+        now: nextDec2027,
+      );
+      expect(nextDecPull, isNotNull);
+      expect(nextDecPull!.outcome, GachaPullOutcome.newAnimal);
+      expect(nextDecPull.animal!.seriesId, Shop.holidayGachaSeriesId);
 
       shop.resetCosmeticsForTest(coins: 0);
     });
@@ -899,6 +983,94 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(AmbientBoardParticles), findsOneWidget);
+
+      shop.resetCosmeticsForTest(coins: 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Animal splash art preview supports pose switching, buying, equipping, and landscape layout',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(667, 375); // Landscape phone stress test
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final shop = Shop.instance;
+      shop.resetCosmeticsForTest(coins: 100);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Column(
+                children: [
+                  ElevatedButton(
+                    onPressed: () => showAnimalSplashPreviewDialog(
+                      ctx,
+                      animalId: "Rabbit",
+                    ),
+                    child: const Text("OPEN_RABBIT"),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => showAnimalSplashPreviewDialog(
+                      ctx,
+                      animalId: "Hanbok-Tiger",
+                    ),
+                    child: const Text("OPEN_TIGER"),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 1. Open locked shop avatar (Rabbit, 35 coins) -> unlock & equip directly from splash preview!
+      await tester.tap(find.text("OPEN_RABBIT"));
+      await tester.pumpAndSettle();
+      expect(find.text("Rabbit"), findsOneWidget);
+      expect(find.text("SHOP AVATAR"), findsOneWidget);
+      expect(find.text("LOCKED"), findsOneWidget);
+      expect(find.text("UNLOCK FOR 35 COINS"), findsOneWidget);
+
+      // Switch stack poses and tap to hop
+      await tester.tap(find.text("2×"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Goal"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("1×"));
+      await tester.pumpAndSettle();
+
+      // Buy Rabbit from splash preview -> switches to EQUIP P1 / EQUIP P2
+      await tester.ensureVisible(find.text("UNLOCK FOR 35 COINS"));
+      await tester.tap(find.text("UNLOCK FOR 35 COINS"));
+      await tester.pumpAndSettle();
+      expect(shop.isUnlocked("Rabbit"), isTrue);
+      expect(shop.getCoins(), 65);
+      expect(find.text("OWNED"), findsOneWidget);
+      expect(find.text("EQUIP P1"), findsOneWidget);
+
+      await tester.ensureVisible(find.text("EQUIP P1"));
+      await tester.tap(find.text("EQUIP P1"));
+      await tester.pumpAndSettle();
+      expect(shop.getSelectedAnimals()[0], "Rabbit");
+      expect(find.text("P1 ACTIVE"), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      // 2. Open prepared January New Year gacha animal -> shows full splash art & seasonal info
+      await tester.tap(find.text("OPEN_TIGER"));
+      await tester.pumpAndSettle();
+      expect(find.text("Hanbok Tiger"), findsOneWidget);
+      expect(find.text("EPIC"), findsOneWidget);
+      expect(find.text("LIMITED NEW YEAR"), findsOneWidget);
+      expect(
+        find.text("Playful Korean tiger cub dressed in festive New Year silk"),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
 
       shop.resetCosmeticsForTest(coins: 0);
       await tester.pumpWidget(const SizedBox.shrink());

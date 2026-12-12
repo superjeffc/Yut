@@ -14,6 +14,7 @@ import 'domain/shop.dart';
 import 'domain/sound_service.dart';
 import 'utils/web_interop.dart';
 import 'widgets/ambient_board_particles.dart';
+import 'widgets/animal_preview_dialog.dart';
 import 'widgets/emote_bar.dart';
 import 'widgets/leaderboard_dialog.dart';
 import 'widgets/match_found_banner.dart';
@@ -2366,6 +2367,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             selectedAvatars[0]),
                                         pieceAsset: shop.getImagePath(
                                             selectedAvatars[0], 1),
+                                        onAvatarTap: () =>
+                                            showAnimalSplashPreviewDialog(
+                                          context,
+                                          animalId: selectedAvatars[0],
+                                          allowActions: false,
+                                        ),
                                         name: controller.p1Name,
                                         score: controller.players[0].score,
                                         remaining: max(
@@ -2410,6 +2417,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             selectedAvatars[1]),
                                         pieceAsset: shop.getImagePath(
                                             selectedAvatars[1], 1),
+                                        onAvatarTap: () =>
+                                            showAnimalSplashPreviewDialog(
+                                          context,
+                                          animalId: selectedAvatars[1],
+                                          allowActions: false,
+                                        ),
                                         name: controller.p2Name,
                                         score: controller.players[1].score,
                                         remaining: max(
@@ -3341,6 +3354,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     required bool compact,
     required String avatarAsset,
     required String pieceAsset,
+    VoidCallback? onAvatarTap,
     required String name,
     required int score,
     required int remaining,
@@ -3349,7 +3363,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final starSize = compact ? 13.0 : 16.0;
     final pieceSize = compact ? 14.0 : 17.0;
 
-    final avatar = Image.asset(
+    final avatarImage = Image.asset(
       avatarAsset,
       width: avatarSize,
       height: avatarSize,
@@ -3357,6 +3371,18 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       errorBuilder: (_, _, _) =>
           Icon(Icons.pets, color: Colors.white, size: avatarSize * 0.8),
     );
+    final avatar = onAvatarTap == null
+        ? avatarImage
+        : Tooltip(
+            message: "View splash art",
+            child: GestureDetector(
+              onTap: onAvatarTap,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: avatarImage,
+              ),
+            ),
+          );
 
     final scoreAndPieces = <Widget>[
       ...List.generate(

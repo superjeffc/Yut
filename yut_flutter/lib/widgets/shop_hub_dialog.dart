@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
+import 'animal_preview_dialog.dart';
 
 Future<void> showShopHubDialog(
   BuildContext context, {
@@ -75,6 +76,32 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
   void _notifyChanged() {
     if (mounted) setState(() {});
     widget.onChanged?.call();
+  }
+
+  IconData _seriesIcon(GachaSeries series) {
+    switch (series.iconStyle) {
+      case GachaSeriesIcon.snowflake:
+        return Icons.ac_unit;
+      case GachaSeriesIcon.celebration:
+        return Icons.celebration;
+      case GachaSeriesIcon.sparkle:
+        return Icons.auto_awesome;
+    }
+  }
+
+  void _openAnimalPreview(String animalId) {
+    showAnimalSplashPreviewDialog(
+      context,
+      animalId: animalId,
+      onChanged: _notifyChanged,
+      onGoToGachaSeries: (seriesId) {
+        if (!mounted) return;
+        setState(() {
+          _selectedSeriesId = seriesId;
+          _tabIndex = 2;
+        });
+      },
+    );
   }
 
   Future<void> _equipAnimal(int playerIndex, String animal) async {
@@ -279,43 +306,51 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                       ),
                       const SizedBox(height: 14),
 
-                      // Showcase visual
-                      Container(
-                        width: 124,
-                        height: 124,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              accentColor.withValues(alpha: 0.35),
-                              accentColor.withValues(alpha: 0.05),
-                            ],
+                      // Showcase visual (tap to inspect full splash art & stacks)
+                      GestureDetector(
+                        onTap: animal != null
+                            ? () => _openAnimalPreview(animal.id)
+                            : null,
+                        child: MouseRegion(
+                          cursor: animal != null
+                              ? SystemMouseCursors.click
+                              : MouseCursor.defer,
+                          child: Container(
+                            width: 128,
+                            height: 128,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  accentColor.withValues(alpha: 0.35),
+                                  accentColor.withValues(alpha: 0.05),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.45),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Center(
+                              child: animal != null
+                                  ? Image.asset(
+                                      shop.getImagePath(animal.id, 1),
+                                      width: 108,
+                                      height: 108,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        Icons.pets,
+                                        color: accentColor,
+                                        size: 54,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.monetization_on,
+                                      color: Color(0xFFF1C40F),
+                                      size: 68,
+                                    ),
+                            ),
                           ),
-                          border: Border.all(
-                            color: accentColor.withValues(alpha: 0.45),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Center(
-                          child: animal != null
-                              ? Image.asset(
-                                  isNew
-                                      ? shop.getImagePath(animal.id, 1)
-                                      : shop.getIconImagePath(animal.id),
-                                  width: isNew ? 104 : 84,
-                                  height: isNew ? 104 : 84,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => Icon(
-                                    Icons.pets,
-                                    color: accentColor,
-                                    size: 54,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.monetization_on,
-                                  color: Color(0xFFF1C40F),
-                                  size: 68,
-                                ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -758,10 +793,10 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                   children: [
                     Icon(
                       limitedPromoSeries != null
-                          ? Icons.ac_unit
+                          ? _seriesIcon(limitedPromoSeries)
                           : Icons.auto_awesome,
                       color: limitedPromoSeries != null
-                          ? const Color(0xFFFB7185)
+                          ? Color(limitedPromoSeries.accentColorValue)
                           : Colors.amberAccent,
                       size: 20,
                     ),
@@ -823,104 +858,150 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         child: Row(
           children: [
-            Image.asset(
-              shop.getIconImagePath(animal),
-              width: 42,
-              height: 42,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.pets, color: Colors.white, size: 32),
-            ),
-            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _openAnimalPreview(animal),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
                     children: [
-                      Text(
-                        displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14.5,
+                      Tooltip(
+                        message: "View splash art",
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Image.asset(
+                              shop.getIconImagePath(animal),
+                              width: 44,
+                              height: 44,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.pets,
+                                color: Colors.white,
+                                size: 32,
+                              ),
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1F2D3A)
+                                      .withValues(alpha: 0.9),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white30,
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.zoom_in,
+                                  color: Colors.white70,
+                                  size: 10,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      if (rarity != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Color(rarity.colorValue)
-                                .withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            rarity.label,
-                            style: TextStyle(
-                              color: Color(rarity.colorValue),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                                if (rarity != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Color(rarity.colorValue)
+                                          .withValues(alpha: 0.22),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      rarity.label,
+                                      style: TextStyle(
+                                        color: Color(rarity.colorValue),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                if (seriesBadge != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: (seriesBadgeColor ??
+                                              Colors.redAccent)
+                                          .withValues(alpha: 0.25),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      seriesBadge,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ),
+                            const SizedBox(height: 2),
+                            if (!isOwn && cost != null)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.monetization_on,
+                                      color: Colors.amber, size: 13),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    "$cost coins",
+                                    style: const TextStyle(
+                                      color: Colors.amberAccent,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              const Text(
+                                "Unlocked",
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                          ],
                         ),
-                      if (seriesBadge != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (seriesBadgeColor ?? Colors.redAccent)
-                                .withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            seriesBadge,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  if (!isOwn && cost != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.monetization_on,
-                            color: Colors.amber, size: 13),
-                        const SizedBox(width: 3),
-                        Text(
-                          "$cost coins",
-                          style: const TextStyle(
-                            color: Colors.amberAccent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    const Text(
-                      "Unlocked",
-                      style: TextStyle(
-                        color: Colors.greenAccent,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -1283,7 +1364,10 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: series.isLimitedTime
-                    ? const [Color(0xFF2B1B28), Color(0xFF1F2F3B)]
+                    ? [
+                        Color.lerp(const Color(0xFF1F2D3A), primaryAccent, 0.22)!,
+                        const Color(0xFF1F2F3B),
+                      ]
                     : const [Color(0xFF1F2D3A), Color(0xFF283B4D)],
               ),
               borderRadius: BorderRadius.circular(14),
@@ -1318,7 +1402,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.ac_unit,
+                            Icon(_seriesIcon(series),
                                 color: Colors.white, size: 11),
                             const SizedBox(width: 4),
                             Text(
@@ -1401,9 +1485,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                         ),
                         child: Center(
                           child: Icon(
-                            series.isLimitedTime
-                                ? Icons.ac_unit
-                                : Icons.auto_awesome,
+                            _seriesIcon(series),
                             color: const Color(0xFF1F2D3A),
                             size: 22,
                           ),
@@ -1647,8 +1729,8 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Text(
               series.isLimitedTime
-                  ? "HOLIDAY LIMITED POOL (KEEP FOREVER • TAP OWNED TO EQUIP)"
-                  : "EXCLUSIVE POOL (TAP OWNED TO EQUIP P1)",
+                  ? "${series.badgeLabel ?? 'LIMITED'} POOL (KEEP FOREVER • TAP TO PREVIEW)"
+                  : "EXCLUSIVE POOL (TAP ANY CRITTER TO PREVIEW)",
               style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 10.5,
@@ -1679,7 +1761,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                     width: itemW,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(11),
-                      onTap: owned ? () => _equipAnimal(0, g.id) : null,
+                      onTap: () => _openAnimalPreview(g.id),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
@@ -1723,10 +1805,11 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                             ),
                             const SizedBox(height: 5),
                             Stack(
+                              clipBehavior: Clip.none,
                               alignment: Alignment.center,
                               children: [
                                 Opacity(
-                                  opacity: owned ? 1.0 : 0.34,
+                                  opacity: owned ? 1.0 : 0.65,
                                   child: Image.asset(
                                     shop.getIconImagePath(g.id),
                                     width: 48,
@@ -1738,23 +1821,32 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
                                     ),
                                   ),
                                 ),
-                                if (!owned)
-                                  Container(
-                                    padding: const EdgeInsets.all(4),
+                                Positioned(
+                                  right: -3,
+                                  bottom: -2,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
                                     decoration: BoxDecoration(
-                                      color: Colors.black54,
+                                      color: Colors.black.withValues(
+                                          alpha: 0.78),
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: rarityColor.withValues(
-                                            alpha: 0.6),
+                                        color: (owned
+                                                ? Colors.white38
+                                                : rarityColor)
+                                            .withValues(alpha: 0.75),
+                                        width: 0.9,
                                       ),
                                     ),
-                                    child: const Icon(
-                                      Icons.lock_outline,
+                                    child: Icon(
+                                      owned
+                                          ? Icons.zoom_in
+                                          : Icons.lock_outline,
                                       color: Colors.white,
-                                      size: 14,
+                                      size: 11,
                                     ),
                                   ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 4),
@@ -1994,7 +2086,7 @@ class _ShopHubDialogState extends State<_ShopHubDialog>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  s.isLimitedTime ? Icons.ac_unit : Icons.auto_awesome,
+                  _seriesIcon(s),
                   size: 14,
                   color: selected ? Colors.white : accent,
                 ),

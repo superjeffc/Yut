@@ -31,18 +31,26 @@ const VALID_ANIMALS = new Set([
   "Tanuki",
   "Sea-Bunny",
   "Baby-Dragon",
-  // Gacha-exclusive cute animals (Winter Holiday 2026 Limited Series)
+  // Gacha-exclusive cute animals (Winter Holiday December Recurring Series)
   "Reindeer",
   "Snow-Owl",
   "Ginger-Bear",
   "Festive-Cat",
   "Arctic-Fox",
   "Snow-Bunny",
+  // Gacha-exclusive cute animals (New Year January Recurring Series)
+  "Snow-Monkey",
+  "Lucky-Magpie",
+  "Hanbok-Tiger",
+  "Red-Crane",
+  "Lucky-Lamb",
+  "Golden-Lion",
 ]);
 
 const VALID_GACHA_SERIES = new Set([
   "classic_critters",
   "winter_holiday_2026",
+  "new_year_january",
 ]);
 
 const DEFAULT_GACHA_SERIES = "classic_critters";

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/shop.dart';
 import '../domain/sound_service.dart';
+import 'animal_preview_dialog.dart';
 import 'leaderboard_dialog.dart';
 
 void showProfileAndQuestsDialog(
@@ -81,12 +82,29 @@ class _ProfileQuestsDialogState extends State<_ProfileQuestsDialog> {
       title: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Image.asset(
-            shop.getIconImagePath(selectedAvatar),
-            width: 34,
-            height: 34,
-            errorBuilder: (_, _, _) =>
-                const Icon(Icons.person, color: Colors.cyanAccent, size: 30),
+          Tooltip(
+            message: "View splash art",
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => showAnimalSplashPreviewDialog(
+                context,
+                animalId: selectedAvatar,
+                onChanged: () {
+                  if (mounted) setState(() {});
+                  widget.onCoinsChanged?.call();
+                },
+              ),
+              child: Image.asset(
+                shop.getIconImagePath(selectedAvatar),
+                width: 34,
+                height: 34,
+                errorBuilder: (_, _, _) => const Icon(
+                  Icons.person,
+                  color: Colors.cyanAccent,
+                  size: 30,
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(

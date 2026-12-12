@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/computer.dart';
 import '../domain/shop.dart';
+import 'animal_preview_dialog.dart';
 
 class SinglePlayerSetupResult {
   final AiDifficulty difficulty;
@@ -229,12 +230,25 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Image.asset(
-                            shop.getIconImagePath(selected[0]),
-                            width: 28,
-                            height: 28,
-                            errorBuilder: (_, _, _) =>
-                                const Icon(Icons.pets, color: Colors.white),
+                          Tooltip(
+                            message: "View splash art",
+                            child: GestureDetector(
+                              onTap: () => showAnimalSplashPreviewDialog(
+                                ctx,
+                                animalId: selected[0],
+                                onChanged: () => setDialogState(() {}),
+                              ),
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: Image.asset(
+                                  shop.getIconImagePath(selected[0]),
+                                  width: 28,
+                                  height: 28,
+                                  errorBuilder: (_, _, _) =>
+                                      const Icon(Icons.pets, color: Colors.white),
+                                ),
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(

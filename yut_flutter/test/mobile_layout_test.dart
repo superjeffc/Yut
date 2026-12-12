@@ -412,14 +412,14 @@ void main() {
         await tester.tap(find.text("CLOSE"));
         await tester.pumpAndSettle();
 
-        // 6. ShopHubDialog Multi-Series Gacha (Classic + Holiday Limited) pull & Reveal modal zero overflow!
+        // 6. ShopHubDialog Multi-Series Gacha + Animal Splash Art Preview (Shop & Gacha) zero overflow!
         Shop.instance.resetCosmeticsForTest(coins: 120);
         await tester.pumpWidget(
           MaterialApp(
             home: Builder(
               builder: (ctx) => Scaffold(
                 body: ElevatedButton(
-                  onPressed: () => showShopHubDialog(ctx, initialTab: 2),
+                  onPressed: () => showShopHubDialog(ctx, initialTab: 0),
                   child: const Text("OPEN_GACHA"),
                 ),
               ),
@@ -428,16 +428,59 @@ void main() {
         );
         await tester.tap(find.text("OPEN_GACHA"));
         await tester.pumpAndSettle();
+
+        // Tap a shop avatar in Avatars tab -> opens large Splash Art Preview!
+        await tester.tap(find.text("Seal"));
+        await tester.pumpAndSettle();
+        expect(find.text("FREE STARTER"), findsOneWidget);
+        expect(find.text("Tap to hop"), findsOneWidget);
+        expect(find.text("Goal"), findsOneWidget);
+        // Switch pose to 4× and Goal, verify zero overflow
+        await tester.tap(find.text("4×"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Goal"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        // Switch to Gacha tab
+        await tester.tap(find.text("Gacha"));
+        await tester.pumpAndSettle();
         expect(find.text("Critter Capsule"), findsOneWidget);
 
-        // Switch to the Limited-Time Winter Holiday Gacha series and pull a capsule!
+        // Tap a locked Gacha critter -> opens large Splash Art Preview even when locked!
+        await tester.ensureVisible(find.text("Axolotl"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Axolotl"));
+        await tester.pumpAndSettle();
+        expect(find.text("LOCKED"), findsOneWidget);
+        expect(find.text("Tap to hop"), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        // Switch to the Limited-Time Winter Holiday Gacha series, preview Reindeer, and pull a capsule!
         if (find.text("Holiday").evaluate().isNotEmpty) {
+          await tester.ensureVisible(find.text("Holiday"));
+          await tester.pumpAndSettle();
           await tester.tap(find.text("Holiday"));
           await tester.pumpAndSettle();
           expect(find.text("Winter Holiday Capsule"), findsOneWidget);
           expect(find.text("Reindeer"), findsOneWidget);
+          await tester.ensureVisible(find.text("Reindeer"));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text("Reindeer"));
+          await tester.pumpAndSettle();
+          expect(find.text("LIMITED HOLIDAY"), findsWidgets);
+          expect(
+            find.text("Rosy-nosed reindeer wrapped in a cozy scarf"),
+            findsOneWidget,
+          );
+          await tester.tap(find.byIcon(Icons.close));
+          await tester.pumpAndSettle();
         }
 
+        await tester.ensureVisible(find.textContaining("OPEN CAPSULE"));
+        await tester.pumpAndSettle();
         await tester.tap(find.textContaining("OPEN CAPSULE"));
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pumpAndSettle();

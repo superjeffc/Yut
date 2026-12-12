@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/shop.dart';
+import 'animal_preview_dialog.dart';
 
 void showLeaderboardDialog(BuildContext context) {
   showDialog(
@@ -436,14 +437,31 @@ class LeaderboardViewState extends State<LeaderboardView> {
                                             ),
                                     ),
                                   ),
-                                  Image.asset(
-                                    Shop.instance.getIconImagePath(avatar),
-                                    width: 26,
-                                    height: 26,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.pets,
-                                      color: Colors.white,
-                                      size: 20,
+                                  Tooltip(
+                                    message: "View splash art",
+                                    child: GestureDetector(
+                                      onTap: () =>
+                                          showAnimalSplashPreviewDialog(
+                                        context,
+                                        animalId: avatar,
+                                        onChanged: () {
+                                          if (mounted) setState(() {});
+                                        },
+                                      ),
+                                      child: MouseRegion(
+                                        cursor: SystemMouseCursors.click,
+                                        child: Image.asset(
+                                          Shop.instance
+                                              .getIconImagePath(avatar),
+                                          width: 26,
+                                          height: 26,
+                                          errorBuilder: (_, _, _) => const Icon(
+                                            Icons.pets,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
