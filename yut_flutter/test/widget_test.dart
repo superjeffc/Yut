@@ -13,10 +13,10 @@ import 'package:yut_flutter/main.dart';
 import 'package:yut_flutter/widgets/ambient_board_particles.dart';
 import 'package:yut_flutter/widgets/animal_preview_dialog.dart';
 import 'package:yut_flutter/widgets/board_preview_dialog.dart';
+import 'package:yut_flutter/widgets/more_games_promo.dart';
 import 'package:yut_flutter/widgets/multiplayer_hub_dialog.dart';
 import 'package:yut_flutter/widgets/piece_move_overlay.dart';
 import 'package:yut_flutter/widgets/sticks_roll_overlay.dart';
-import 'package:yut_flutter/widgets/word_frog_promo_card.dart';
 
 void main() {
   setUp(() {
@@ -1152,20 +1152,27 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('Game Over panel displays clickable Word Frog promo link with bundled icon',
+    testWidgets(
+        'Game Over panel displays clickable Word Frog and Cat Crew promo links with bundled icons',
         (WidgetTester tester) async {
-      // Verify bundled Word Frog mascot asset & canonical URL
+      // Verify bundled mascot assets & canonical URLs
       await rootBundle.load(kWordFrogIconAsset);
       expect(kWordFrogUrl, 'https://wordfrog.superjeffc.com');
+      await rootBundle.load(kCatCrewIconAsset);
+      expect(kCatCrewUrl, 'https://catcrew.superjeffc.com');
 
-      bool tapped = false;
+      bool wordFrogTapped = false;
+      bool catCrewTapped = false;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 360),
-                child: WordFrogPromoCard(onTap: () => tapped = true),
+                child: MoreGamesPromoSection(
+                  onWordFrogTap: () => wordFrogTapped = true,
+                  onCatCrewTap: () => catCrewTapped = true,
+                ),
               ),
             ),
           ),
@@ -1173,14 +1180,21 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text("ANOTHER GAME BY JEFF"), findsOneWidget);
+      expect(find.text("MORE GAMES BY JEFF"), findsOneWidget);
       expect(find.text("Play Word Frog"), findsOneWidget);
       expect(find.text("Daily word-guessing puzzle"), findsOneWidget);
+      expect(find.text("Play Cat Crew"), findsOneWidget);
+      expect(find.text("Solo & co-op cat platformer"), findsOneWidget);
+
       await tester.tap(find.byType(WordFrogPromoCard));
       await tester.pump();
-      expect(tapped, isTrue);
+      expect(wordFrogTapped, isTrue);
 
-      // Verify WordFrogPromoCard appears in GameScreen's Game Over overlay (offline vs AI)
+      await tester.tap(find.byType(CatCrewPromoCard));
+      await tester.pump();
+      expect(catCrewTapped, isTrue);
+
+      // Verify MoreGamesPromoSection with both cards appears in GameScreen's Game Over overlay (offline vs AI)
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -1202,7 +1216,9 @@ void main() {
 
       expect(find.text("GAME OVER"), findsOneWidget);
       expect(find.text("PLAY AGAIN"), findsOneWidget);
+      expect(find.byType(MoreGamesPromoSection), findsOneWidget);
       expect(find.byType(WordFrogPromoCard), findsOneWidget);
+      expect(find.byType(CatCrewPromoCard), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

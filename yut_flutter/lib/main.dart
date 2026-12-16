@@ -18,6 +18,7 @@ import 'widgets/animal_preview_dialog.dart';
 import 'widgets/emote_bar.dart';
 import 'widgets/leaderboard_dialog.dart';
 import 'widgets/match_found_banner.dart';
+import 'widgets/more_games_promo.dart';
 import 'widgets/move_path_painter.dart';
 import 'widgets/multiplayer_hub_dialog.dart';
 import 'widgets/offline_setup_dialog.dart';
@@ -26,7 +27,6 @@ import 'widgets/profile_quests_dialog.dart';
 import 'widgets/shop_hub_dialog.dart';
 import 'widgets/snow_overlay.dart';
 import 'widgets/sticks_roll_overlay.dart';
-import 'widgets/word_frog_promo_card.dart';
 
 void updateMusicPlayback() {
   bool enabled = Shop.instance.getSoundEnabled();
@@ -3313,8 +3313,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                               .withValues(alpha: 0.14),
                                           height: 1,
                                         ),
-                                        const SizedBox(height: 14),
-                                        const WordFrogPromoCard(),
+                                        const SizedBox(height: 12),
+                                        const MoreGamesPromoSection(),
                                       ],
                                     ),
                                   ),
