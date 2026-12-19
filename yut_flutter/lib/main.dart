@@ -3102,9 +3102,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Text(
-                                          "GAME OVER",
-                                          style: TextStyle(
+                                        Text(
+                                          controller.endedWithoutCompletion
+                                              ? "MATCH ENDED"
+                                              : "GAME OVER",
+                                          style: const TextStyle(
                                             fontSize: 24,
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
@@ -3120,8 +3122,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                           ),
                                           textAlign: TextAlign.center,
                                         ),
-                                        if (controller.lastAwardedCoins > 0 ||
-                                            !controller.isAsyncMatch) ...[
+                                        if (!controller
+                                                .endedWithoutCompletion &&
+                                            (controller.lastAwardedCoins > 0 ||
+                                                !controller.isAsyncMatch)) ...[
                                           const SizedBox(height: 12),
                                           Container(
                                             padding: const EdgeInsets.symmetric(
@@ -3238,8 +3242,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                                 ),
                                               ),
                                             if (controller.isMultiplayer &&
-                                                controller.statusText !=
-                                                    "Opponent Forfeited!" &&
+                                                !controller
+                                                    .endedWithoutCompletion &&
                                                 !controller
                                                     .opponentDeclinedRematch)
                                               ElevatedButton.icon(
@@ -3341,8 +3345,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
   String _gameOverHeadline(GameController controller) {
     if (controller.isMultiplayer || controller.isAsyncMatch) {
-      if (controller.statusText == "Opponent Forfeited!") {
-        return "Opponent forfeited. Congratulations, you won!";
+      if (controller.endedWithoutCompletion) {
+        if (controller.statusText == "Match Ended (Timeout)") {
+          return "Match ended due to turn timeout. No online win counted.";
+        }
+        if (controller.statusText == "Opponent Left") {
+          return "Opponent left the match. No online win counted.";
+        }
+        return "Match ended early. No online win counted.";
       }
       final winIdx = controller.winnerIndex ??
           (controller.players[0].hasWon(targetScore: controller.targetScore)
@@ -3988,8 +3998,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               SnackBar(
                 content: Text(
                   pIdx == controller.myPlayerIndex
-                      ? "You timed out twice and forfeited the match."
-                      : "Opponent timed out twice. You win!",
+                      ? "You timed out twice. Match ended without a result."
+                      : "Opponent timed out twice. Match ended (no online win counted).",
                 ),
               ),
             );
@@ -4060,10 +4070,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             if (!controller.isGameOver) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text("Opponent disconnected. You win by forfeit!"),
+                  content: Text(
+                      "Opponent left the match. No online win counted."),
                 ),
               );
-              controller.handleForfeitWin();
+              controller.handleOpponentLeft();
             }
             return;
           }
@@ -4181,7 +4192,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           title: const Text("Exit game?", style: TextStyle(color: Colors.white)),
           content: Text(
             isOnlineActive
-                ? "Leaving now will forfeit this online match."
+                ? "Leaving now will end this online match early (no win will be counted)."
                 : (controller.isAsyncMatch
                     ? "Your turn-based match is saved on the server. You can resume anytime from the Async tab!"
                     : "The current game progress will be lost."),
@@ -4202,7 +4213,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 Navigator.pop(context);
               },
               child: Text(
-                isOnlineActive ? "FORFEIT & QUIT" : "QUIT",
+                isOnlineActive ? "LEAVE MATCH" : "QUIT",
                 style: const TextStyle(color: Colors.redAccent),
               ),
             ),

@@ -402,15 +402,14 @@ export class YutGameRoom extends DurableObject {
       this.timeouts[timedOutIdx] = (this.timeouts[timedOutIdx] || 0) + 1;
 
       if (this.timeouts[timedOutIdx] >= 2) {
-        const winnerIdx = (timedOutIdx + 1) % 2;
         this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = winnerIdx;
+        this.gameState.winnerIndex = -1;
         this.gameState.endReason = "timeout";
         this.gameState.turnDeadline = null;
         this.broadcast({
           type: "turn_timeout_forfeit",
           playerIndex: timedOutIdx,
-          winnerIndex: winnerIdx,
+          winnerIndex: -1,
           state: this.gameState,
         });
       } else {
@@ -450,13 +449,14 @@ export class YutGameRoom extends DurableObject {
 
       if (!this.gameState.isGameOver && this.matchStarted) {
         this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = (seatIndex + 1) % 2;
+        this.gameState.winnerIndex = -1;
         this.gameState.endReason = "forfeit";
         this.gameState.turnDeadline = null;
         this.broadcast({
           type: "opponent_disconnected",
           playerIndex: seatIndex,
           intentional: true,
+          endReason: "forfeit",
         });
       } else {
         this.broadcast({
@@ -491,12 +491,13 @@ export class YutGameRoom extends DurableObject {
       if (current && !current.connected && !this.gameState.isGameOver) {
         this.players[seatIndex] = null;
         this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = (seatIndex + 1) % 2;
+        this.gameState.winnerIndex = -1;
         this.gameState.endReason = "disconnect_timeout";
         this.gameState.turnDeadline = null;
         this.broadcast({
           type: "opponent_disconnected",
           playerIndex: seatIndex,
+          endReason: "disconnect_timeout",
         });
         this._stopTickLoopIfEmpty();
       }
@@ -853,13 +854,15 @@ export class YutGameRoom extends DurableObject {
         }
       }
 
-      if (action.isGameOver || p1Score >= targetScore) {
+      if (p1Score >= targetScore) {
         this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = p2Score >= targetScore && p1Score < targetScore ? 1 : 0;
+        this.gameState.winnerIndex = 0;
+        this.gameState.endReason = "completed";
         this.gameState.turnDeadline = null;
       } else if (p2Score >= targetScore) {
         this.gameState.isGameOver = true;
         this.gameState.winnerIndex = 1;
+        this.gameState.endReason = "completed";
         this.gameState.turnDeadline = null;
       } else {
         this.gameState.turnDeadline = Date.now() + TURN_TIMEOUT_MS;

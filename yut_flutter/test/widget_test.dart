@@ -793,6 +793,155 @@ void main() {
       expect(shop.getOnlineGames(), onlineGamesBefore + 2);
       expect(shop.getCoins(), coinsAfterFirstOpen);
       expect(asyncController.lastAwardedCoins, 0);
+
+      // 4. Opponent leaving / disconnecting mid-match must NOT count as an online win or award coins
+      final onlineLossesBefore = shop.getOnlineLosses();
+      final coinsBeforeAbort = shop.getCoins();
+      final leftController = GameController(isComputerPlaying: false);
+      leftController.configureOnlineMatch(roomId: "LEFTROOM", playerIndex: 0);
+      leftController.handleOpponentLeft();
+      expect(leftController.isGameOver, isTrue);
+      expect(leftController.endedWithoutCompletion, isTrue);
+      expect(leftController.winnerIndex, isNull);
+      expect(leftController.lastAwardedCoins, 0);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineLosses(), onlineLossesBefore);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+      expect(shop.getCoins(), coinsBeforeAbort);
+
+      // 5. Turn timeout with incomplete board must NOT count as an online win
+      final timeoutController = GameController(isComputerPlaying: false);
+      timeoutController.configureOnlineMatch(roomId: "TIMEOUT1", playerIndex: 0);
+      timeoutController.syncMultiplayerState({
+        "turn": 1,
+        "p1Pieces": [32, 5, -1, -1],
+        "p2Pieces": [3, -1, -1, -1],
+        "p1Values": [1, 1, 1, 1],
+        "p2Values": [1, 1, 1, 1],
+        "rollsLeft": [],
+        "isGameOver": true,
+        "winnerIndex": 0, // even if an older payload sets winnerIndex, score < targetScore!
+        "endReason": "timeout",
+        "targetScore": 4,
+      });
+      expect(timeoutController.isGameOver, isTrue);
+      expect(timeoutController.endedWithoutCompletion, isTrue);
+      expect(timeoutController.winnerIndex, isNull);
+      expect(timeoutController.lastAwardedCoins, 0);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+      expect(shop.getCoins(), coinsBeforeAbort);
+
+      // 6. Resigned async match with incomplete board must NOT count as an online win
+      final resignedAsync = GameController(isComputerPlaying: false);
+      resignedAsync.configureAsyncMatch({
+        "code": "RESIGN1",
+        "version": 2,
+        "p1Id": myId,
+        "p1Name": "Alice",
+        "p2Id": "friend_2",
+        "p2Name": "Bob",
+        "targetScore": 4,
+        "state": {
+          "turn": 1,
+          "p1Pieces": [1, -1, -1, -1],
+          "p2Pieces": [-1, -1, -1, -1],
+          "p1Values": [1, 1, 1, 1],
+          "p2Values": [1, 1, 1, 1],
+          "rollsLeft": [],
+          "isGameOver": true,
+          "winnerIndex": -1,
+          "endReason": "resigned",
+          "targetScore": 4,
+        },
+      });
+      expect(resignedAsync.isGameOver, isTrue);
+      expect(resignedAsync.endedWithoutCompletion, isTrue);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+      expect(shop.getCoins(), coinsBeforeAbort);
+
+      // 7. Async match without a second player joined must NOT count as an online win
+      final soloAsync = GameController(isComputerPlaying: false);
+      soloAsync.configureAsyncMatch({
+        "code": "SOLO01",
+        "version": 2,
+        "p1Id": myId,
+        "p1Name": "Alice",
+        "p2Id": null,
+        "targetScore": 4,
+        "state": {
+          "turn": 0,
+          "p1Pieces": [32, 32, 32, 32],
+          "p2Pieces": [-1, -1, -1, -1],
+          "p1Values": [1, 1, 1, 1],
+          "p2Values": [1, 1, 1, 1],
+          "rollsLeft": [],
+          "isGameOver": true,
+          "winnerIndex": 0,
+          "targetScore": 4,
+        },
+      });
+      expect(soloAsync.endedWithoutCompletion, isTrue);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+
+      // 8. Completed Blitz (3-piece) private friend room DOES count as an online win
+      final blitzController = GameController(isComputerPlaying: false);
+      blitzController.configureOnlineMatch(
+        roomId: "FRND33",
+        playerIndex: 0,
+        privateRoom: true,
+        targetPieces: 3,
+      );
+      blitzController.syncMultiplayerState({
+        "turn": 0,
+        "p1Pieces": [32, 32, 32, -1],
+        "p2Pieces": [4, -1, -1, -1],
+        "p1Values": [1, 1, 1, 1],
+        "p2Values": [1, 1, 1, 1],
+        "rollsLeft": [],
+        "isGameOver": true,
+        "winnerIndex": 0,
+        "endReason": "completed",
+        "targetScore": 3,
+      });
+      expect(blitzController.endedWithoutCompletion, isFalse);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 3);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 3);
+      expect(blitzController.lastAwardedCoins, 5);
+    });
+
+    testWidgets('GameScreen shows MATCH ENDED without coins or rematch when opponent leaves',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final controller = GameController(isComputerPlaying: false);
+      controller.configureOnlineMatch(roomId: "LEAVE9", playerIndex: 0);
+      controller.handleOpponentLeft();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider.value(
+            value: controller,
+            child: const GameScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text("MATCH ENDED"), findsOneWidget);
+      expect(
+        find.text("Opponent left the match. No online win counted."),
+        findsOneWidget,
+      );
+      expect(find.textContaining("Coins Earned"), findsNothing);
+      expect(find.text("REMATCH"), findsNothing);
+      expect(find.text("QUIT"), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   });
 

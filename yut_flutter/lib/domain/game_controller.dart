@@ -156,7 +156,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.8.3";
+  static const String appVersion = "4.8.4";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
@@ -193,6 +193,7 @@ class GameController extends ChangeNotifier {
 
   // Async correspondence match fields
   bool isAsyncMatch = false;
+  bool asyncHasOpponent = false;
   String? asyncCode;
   int asyncVersion = 1;
   bool asyncTurnSubmitted = false;
@@ -218,8 +219,19 @@ class GameController extends ChangeNotifier {
   int _sessionToken = 0;
 
   int? winnerIndex;
+  bool endedWithoutCompletion = false;
   int lastAwardedCoins = 0;
   bool _hasRecordedResult = false;
+
+  /// True only when an online PvP match finished cleanly with one player
+  /// scoring all [targetScore] pieces (never for quits, disconnects, or timeouts).
+  bool get isCompletedOnlineMatch {
+    if (!isMultiplayer && !isAsyncMatch) return false;
+    if (endedWithoutCompletion) return false;
+    if (isAsyncMatch && !asyncHasOpponent) return false;
+    return players[0].hasWon(targetScore: targetScore) ||
+        players[1].hasWon(targetScore: targetScore);
+  }
 
   GameController({required this.isComputerPlaying}) {
     board = Board();
@@ -366,6 +378,7 @@ class GameController extends ChangeNotifier {
     _sessionToken++;
     _cancelActiveMoveAnimation();
     isGameOver = false;
+    endedWithoutCompletion = false;
     winnerIndex = null;
     lastAwardedCoins = 0;
     _hasRecordedResult = false;
@@ -436,6 +449,7 @@ class GameController extends ChangeNotifier {
     isPrivateRoom = false;
     waitingForOpponent = false;
     isAsyncMatch = false;
+    asyncHasOpponent = false;
     asyncCode = null;
     isComputerPlaying = true;
     allowUndo = false;
@@ -455,6 +469,7 @@ class GameController extends ChangeNotifier {
     isPrivateRoom = false;
     waitingForOpponent = false;
     isAsyncMatch = false;
+    asyncHasOpponent = false;
     asyncCode = null;
     isComputerPlaying = false;
     allowUndo = enableUndo;
@@ -475,6 +490,7 @@ class GameController extends ChangeNotifier {
     isPrivateRoom = privateRoom;
     waitingForOpponent = startWaiting;
     isAsyncMatch = false;
+    asyncHasOpponent = false;
     asyncCode = null;
     isComputerPlaying = false;
     allowUndo = false;
@@ -493,6 +509,8 @@ class GameController extends ChangeNotifier {
     isComputerPlaying = false;
     allowUndo = false;
     isAsyncMatch = true;
+    asyncHasOpponent =
+        (gameData["p2Id"] ?? "").toString().trim().isNotEmpty;
 
     asyncCode = (gameData["code"] ?? "").toString();
     asyncVersion = (gameData["version"] as num?)?.toInt() ?? 1;
@@ -1219,6 +1237,22 @@ class GameController extends ChangeNotifier {
       _hasRecordedResult = true;
       return;
     }
+
+    if (isMultiplayer || isAsyncMatch) {
+      recalculatePlayerStats();
+      if (!isCompletedOnlineMatch) {
+        endedWithoutCompletion = true;
+        winnerIndex = null;
+        lastAwardedCoins = 0;
+        _hasRecordedResult = true;
+        if (isAsyncMatch && asyncCode != null && asyncCode!.isNotEmpty) {
+          Shop.instance.markAsyncResultRecorded(asyncCode!);
+        }
+        return;
+      }
+      winnerIndex = players[0].hasWon(targetScore: targetScore) ? 0 : 1;
+    }
+
     _hasRecordedResult = true;
     if (isAsyncMatch && asyncCode != null && asyncCode!.isNotEmpty) {
       Shop.instance.markAsyncResultRecorded(asyncCode!);
@@ -1227,7 +1261,7 @@ class GameController extends ChangeNotifier {
     awardCoins();
 
     final bool didIWin = isMultiplayer || isAsyncMatch
-        ? (winnerIndex == myPlayerIndex || statusText == "Opponent Forfeited!")
+        ? winnerIndex == myPlayerIndex
         : (isComputerPlaying ? players[0].hasWon(targetScore: targetScore) : true);
 
     if (isMultiplayer || isAsyncMatch || isComputerPlaying) {
@@ -1266,11 +1300,12 @@ class GameController extends ChangeNotifier {
         Shop.instance.addCoins(1, sync: false);
       }
     } else if (isMultiplayer || isAsyncMatch) {
-      final winIdx = winnerIndex ??
-          (players[0].hasWon(targetScore: targetScore)
-              ? 0
-              : (players[1].hasWon(targetScore: targetScore) ? 1 : -1));
-      if (winIdx == myPlayerIndex || statusText == "Opponent Forfeited!") {
+      if (!isCompletedOnlineMatch) {
+        lastAwardedCoins = 0;
+        return;
+      }
+      final winIdx = players[0].hasWon(targetScore: targetScore) ? 0 : 1;
+      if (winIdx == myPlayerIndex) {
         lastAwardedCoins = 5;
         Shop.instance.addCoins(5, sync: false);
       } else {
@@ -1283,15 +1318,20 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  void handleForfeitWin({String reasonText = "Opponent Forfeited!"}) {
+  void handleOpponentLeft({
+    String reasonText = "Opponent Left",
+    String details = "Match ended early — online wins require a finished game.",
+  }) {
     if (isGameOver) return;
     isGameOver = true;
-    winnerIndex = myPlayerIndex;
+    endedWithoutCompletion = true;
+    winnerIndex = null;
     opponentReconnecting = false;
     turnDeadline = null;
+    lastAwardedCoins = 0;
     statusText = reasonText;
-    tipsText = "Game Over.";
-    _finalizeGameEnd();
+    tipsText = details;
+    _hasRecordedResult = true;
     notifyListeners();
   }
 
@@ -1571,7 +1611,6 @@ class GameController extends ChangeNotifier {
     List<dynamic> p2Val = state["p2Values"] ?? [1, 1, 1, 1];
     List<dynamic> rolls = state["rollsLeft"] ?? [];
     bool newIsGameOver = state["isGameOver"] == true;
-    int winnerIdx = (state["winnerIndex"] as num?)?.toInt() ?? -1;
 
     if (state["targetScore"] != null) {
       targetScore = (state["targetScore"] as num).toInt() == 3 ? 3 : 4;
@@ -1599,12 +1638,9 @@ class GameController extends ChangeNotifier {
 
     recalculatePlayerStats();
 
-    if (players[0].hasWon(targetScore: targetScore)) {
+    if (players[0].hasWon(targetScore: targetScore) ||
+        players[1].hasWon(targetScore: targetScore)) {
       newIsGameOver = true;
-      winnerIdx = 0;
-    } else if (players[1].hasWon(targetScore: targetScore)) {
-      newIsGameOver = true;
-      winnerIdx = 1;
     }
 
     board.rollArray = List<int>.filled(5, 0);
@@ -1627,15 +1663,34 @@ class GameController extends ChangeNotifier {
     bool lastActionWasCapture = state["lastActionWasCapture"] ?? false;
 
     if (isGameOver) {
-      if (players[0].hasWon(targetScore: targetScore)) {
-        winnerIndex = 0;
-      } else if (players[1].hasWon(targetScore: targetScore)) {
-        winnerIndex = 1;
+      final bool p1Won = players[0].hasWon(targetScore: targetScore);
+      final bool p2Won = players[1].hasWon(targetScore: targetScore);
+      final bool hasCompletedWinner =
+          (p1Won || p2Won) && (!isAsync || asyncHasOpponent);
+
+      if (hasCompletedWinner) {
+        endedWithoutCompletion = false;
+        winnerIndex = p1Won ? 0 : 1;
+        statusText = winnerIndex == 0 ? "$p1Name Wins!" : "$p2Name Wins!";
+        tipsText = "Game Over.";
       } else {
-        winnerIndex = winnerIdx;
+        endedWithoutCompletion = true;
+        winnerIndex = null;
+        lastAwardedCoins = 0;
+        final endReason = (state["endReason"] ?? "").toString();
+        if (endReason == "timeout") {
+          statusText = "Match Ended (Timeout)";
+          tipsText = "Match ended early — online wins require a finished game.";
+        } else if (endReason == "forfeit" ||
+            endReason == "disconnect_timeout" ||
+            endReason == "resigned") {
+          statusText = "Opponent Left";
+          tipsText = "Match ended early — online wins require a finished game.";
+        } else {
+          statusText = "Match Ended Early";
+          tipsText = "Match did not finish — no online win counted.";
+        }
       }
-      statusText = winnerIndex == 0 ? "$p1Name Wins!" : "$p2Name Wins!";
-      tipsText = "Game Over.";
       _finalizeGameEnd();
     } else {
       if (board.rollEmpty()) {

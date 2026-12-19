@@ -357,8 +357,29 @@ export async function onRequest(context) {
       }
 
       const nextTurn = nextState.turn === 1 ? 1 : 0;
-      const isGameOver = !!nextState.isGameOver;
-      const winnerIndex = isGameOver ? (typeof nextState.winnerIndex === "number" ? nextState.winnerIndex : playerSeat) : -1;
+      const targetScore = row.target_score === 3 ? 3 : 4;
+      const p1Pieces = Array.isArray(nextState.p1Pieces) ? nextState.p1Pieces : [];
+      const p2Pieces = Array.isArray(nextState.p2Pieces) ? nextState.p2Pieces : [];
+      const p1Values = Array.isArray(nextState.p1Values) ? nextState.p1Values : [1, 1, 1, 1];
+      const p2Values = Array.isArray(nextState.p2Values) ? nextState.p2Values : [1, 1, 1, 1];
+      let p1Score = 0;
+      let p2Score = 0;
+      for (let i = 0; i < 4; i++) {
+        if (p1Pieces[i] === 32) p1Score += Number(p1Values[i] || 1);
+        if (p2Pieces[i] === 32) p2Score += Number(p2Values[i] || 1);
+      }
+      const hasOpponent = Boolean(row.p2_id);
+      const completedWinner =
+        hasOpponent && p1Score >= targetScore
+          ? 0
+          : hasOpponent && p2Score >= targetScore
+            ? 1
+            : -1;
+      const isGameOver = completedWinner !== -1;
+      const winnerIndex = completedWinner;
+      nextState.isGameOver = isGameOver;
+      nextState.winnerIndex = winnerIndex;
+      nextState.endReason = isGameOver ? "completed" : null;
       const nextStatus = isGameOver ? "finished" : row.p2_id ? "active" : "waiting";
       const now = Date.now();
 
@@ -411,11 +432,12 @@ export async function onRequest(context) {
         });
       }
 
-      const winnerIndex = (seat + 1) % 2;
+      const winnerIndex = -1;
       let state = defaultState(row.target_score || 4);
       try { state = JSON.parse(row.state_json); } catch (_) {}
       state.isGameOver = true;
-      state.winnerIndex = winnerIndex;
+      state.winnerIndex = -1;
+      state.endReason = "resigned";
 
       await db
         .prepare(
@@ -426,7 +448,7 @@ export async function onRequest(context) {
         .bind(
           winnerIndex,
           JSON.stringify(state),
-          `${seat === 0 ? row.p1_name : row.p2_name || "Player"} resigned`,
+          `${seat === 0 ? row.p1_name : row.p2_name || "Player"} left the match`,
           Date.now(),
           code
         )
