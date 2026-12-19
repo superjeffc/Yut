@@ -1380,6 +1380,30 @@ class Shop {
   int getCurrentStreak() => _getInt("current_streak", 0);
   int getBestStreak() => _getInt("best_streak", 0);
 
+  bool hasRecordedAsyncResult(String code) {
+    final clean = code.trim().toUpperCase();
+    if (clean.isEmpty) return false;
+    final raw = _getString("recorded_async_codes") ?? "";
+    if (raw.isEmpty) return false;
+    return raw.split(",").contains(clean);
+  }
+
+  void markAsyncResultRecorded(String code) {
+    final clean = code.trim().toUpperCase();
+    if (clean.isEmpty) return;
+    final raw = _getString("recorded_async_codes") ?? "";
+    final list = raw.isEmpty
+        ? <String>[]
+        : raw.split(",").where((s) => s.isNotEmpty).toList();
+    if (!list.contains(clean)) {
+      list.add(clean);
+      if (list.length > 100) {
+        list.removeRange(0, list.length - 100);
+      }
+      _setString("recorded_async_codes", list.join(","));
+    }
+  }
+
   void incrementGames() {
     _setInt("games", getGames() + 1);
   }

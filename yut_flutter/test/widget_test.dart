@@ -691,10 +691,108 @@ void main() {
       expect(find.text("Ranks"), findsOneWidget);
       expect(find.text("FIND ONLINE MATCH"), findsOneWidget);
       expect(find.text("Play AI While Queued"), findsOneWidget);
-      expect(find.text("Instant Match vs Online Bot"), findsOneWidget);
+      expect(find.text("Instant Match vs Online Bot"), findsNothing);
+      expect(find.text("Play Online Bot (+5/+2 Coins)"), findsNothing);
+
+      // Even after waiting 30s in search queue, no online bot offer appears
+      final mm = tester
+          .element(find.byType(MultiplayerHubDialog))
+          .read<MatchmakingService>();
+      mm.isSearching = true;
+      mm.waitSeconds = 30;
+      mm.statusMessage = "Searching for an opponent...";
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      mm.notifyListeners();
+      await tester.pump();
+      expect(find.text("Play vs AI While Waiting"), findsOneWidget);
+      expect(find.text("Play Online Bot (+5/+2 Coins)"), findsNothing);
+      expect(find.textContaining("Online bot"), findsNothing);
 
       // Unmount cleanly so MatchmakingService disposes its presence timer
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    test('Online wins only increment for real PvP matches and never double-count async games',
+        () async {
+      final shop = Shop.instance;
+      final onlineWinsBefore = shop.getOnlineWins();
+      final onlineGamesBefore = shop.getOnlineGames();
+      final aiWinsBefore = shop.getWins();
+
+      // 1. Offline AI win increments AI wins only, never online wins
+      final aiController = GameController(isComputerPlaying: true);
+      aiController.configureOfflineSinglePlayer(
+        difficulty: AiDifficulty.normal,
+        targetPieces: 4,
+      );
+      aiController.players[0].pieces[0].location = 32;
+      aiController.players[0].pieces[1].location = 32;
+      aiController.players[0].pieces[2].location = 32;
+      aiController.players[0].pieces[3].location = 0; // 1 step from finish
+      aiController.board.rollArray[0] = 1;
+      aiController.board.rollIndex = 1;
+      aiController.selectPiece(3);
+      await aiController.makeMove(32, forcedRollUsed: 1);
+
+      expect(aiController.isGameOver, isTrue);
+      expect(shop.getWins(), aiWinsBefore + 1);
+      expect(shop.getOnlineWins(), onlineWinsBefore);
+      expect(shop.getOnlineGames(), onlineGamesBefore);
+
+      // 2. Real-time PvP multiplayer win increments online wins
+      final mpController = GameController(isComputerPlaying: false);
+      mpController.configureOnlineMatch(roomId: "TESTROOM", playerIndex: 0);
+      mpController.syncMultiplayerState({
+        "turn": 0,
+        "p1Pieces": [32, 32, 32, 32],
+        "p2Pieces": [-1, -1, -1, -1],
+        "p1Values": [1, 1, 1, 1],
+        "p2Values": [1, 1, 1, 1],
+        "rollsLeft": [],
+        "isGameOver": true,
+        "winnerIndex": 0,
+        "targetScore": 4,
+      });
+
+      expect(mpController.isGameOver, isTrue);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 1);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 1);
+
+      // 3. Reopening a finished async PvP match only records the win once
+      final myId = shop.getPlayerId();
+      final finishedAsyncGame = {
+        "code": "ASYNC99",
+        "version": 8,
+        "p1Id": myId,
+        "p1Name": "Alice",
+        "p2Id": "friend_2",
+        "p2Name": "Bob",
+        "targetScore": 4,
+        "state": {
+          "turn": 0,
+          "p1Pieces": [32, 32, 32, 32],
+          "p2Pieces": [1, -1, -1, -1],
+          "p1Values": [1, 1, 1, 1],
+          "p2Values": [1, 1, 1, 1],
+          "rollsLeft": [],
+          "isGameOver": true,
+          "winnerIndex": 0,
+          "targetScore": 4,
+        },
+      };
+      final asyncController = GameController(isComputerPlaying: false);
+      asyncController.configureAsyncMatch(finishedAsyncGame);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+      expect(asyncController.lastAwardedCoins, 5);
+
+      // Opening the same finished async match a second time must NOT increment again
+      final coinsAfterFirstOpen = shop.getCoins();
+      asyncController.configureAsyncMatch(finishedAsyncGame);
+      expect(shop.getOnlineWins(), onlineWinsBefore + 2);
+      expect(shop.getOnlineGames(), onlineGamesBefore + 2);
+      expect(shop.getCoins(), coinsAfterFirstOpen);
+      expect(asyncController.lastAwardedCoins, 0);
     });
   });
 

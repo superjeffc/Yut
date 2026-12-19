@@ -238,6 +238,7 @@ class MatchmakingService extends ChangeNotifier {
   }
 
   void cancelSearch({bool silent = false}) {
+    if (_disposed) return;
     final bool wasSearching = isSearching;
     _postCancelRefreshTimer?.cancel();
     _postCancelRefreshTimer = null;

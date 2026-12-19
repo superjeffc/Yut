@@ -2,7 +2,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../domain/computer.dart';
 import '../domain/game_controller.dart';
 import '../domain/matchmaking_service.dart';
 import '../domain/shop.dart';
@@ -111,38 +110,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
       difficulty: Shop.instance.getPreferredAiDifficulty(),
       targetPieces: 4,
       playerName: Shop.instance.getDisplayName(),
-    );
-    Navigator.pop(context);
-    widget.onOpenGameScreen();
-  }
-
-  void _startBotBackfillMatch(MatchmakingService mm) {
-    SoundService.instance.play("match", haptic: true);
-    mm.cancelSearch(silent: true);
-
-    final shop = Shop.instance;
-    const botNames = [
-      "Mina (Bot)",
-      "Joon (Bot)",
-      "Sora (Bot)",
-      "Hana (Bot)",
-      "Tae (Bot)",
-      "Yuna (Bot)",
-    ];
-    final rand = Random();
-    final botName = botNames[rand.nextInt(botNames.length)];
-
-    final myAvatar = shop.getSelectedAnimals().first;
-    final candidates = shop.costs.keys.where((a) => a != myAvatar).toList();
-    final botAvatar = candidates[rand.nextInt(candidates.length)];
-    shop.changeAvatar(1, botAvatar);
-
-    widget.controller.configureOfflineSinglePlayer(
-      difficulty: AiDifficulty.normal,
-      targetPieces: 4,
-      playerName: shop.getDisplayName(),
-      botBackfill: true,
-      botName: botName,
     );
     Navigator.pop(context);
     widget.onOpenGameScreen();
@@ -398,11 +365,9 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   }
 
   // --------------------------------------------------------------------------
-  // TAB 1: QUICK MATCH + PLAY AI WHILE WAITING + 18s BOT BACKFILL
+  // TAB 1: QUICK MATCH + PLAY AI WHILE WAITING
   // --------------------------------------------------------------------------
   Widget _buildQuickMatchTab(MatchmakingService mm) {
-    final showBotOffer = mm.isSearching && mm.waitSeconds >= 18;
-
     return SingleChildScrollView(
       child: Container(
         width: double.infinity,
@@ -455,34 +420,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                 ),
               ),
               const SizedBox(height: 8),
-              if (showBotOffer)
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF27AE60),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 11, horizontal: 12),
-                    ),
-                    icon: const Icon(Icons.flash_on, size: 18),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        "Play Online Bot (+5/+2 Coins)",
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    onPressed: () => _startBotBackfillMatch(mm),
-                  ),
-                )
-              else
-                Text(
-                  "Online bot match unlocks in ${18 - mm.waitSeconds}s if quiet",
-                  style: const TextStyle(color: Colors.white54, fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-              const SizedBox(height: 6),
               TextButton(
                 onPressed: () => mm.cancelSearch(),
                 child: const Text(
@@ -562,14 +499,6 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                     child: Text("Play AI While Queued"),
                   ),
                   onPressed: () => _playAiWhileWaiting(mm),
-                ),
-              ),
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () => _startBotBackfillMatch(mm),
-                child: const Text(
-                  "Instant Match vs Online Bot",
-                  style: TextStyle(color: Colors.amberAccent, fontSize: 12),
                 ),
               ),
             ],

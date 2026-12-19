@@ -130,7 +130,6 @@ class GameController extends ChangeNotifier {
   int get oppTurn => (turn + 1) % 2;
 
   bool isComputerPlaying = true;
-  bool isOnlineBotBackfill = false;
   AiDifficulty aiDifficulty = AiDifficulty.normal;
   int targetScore = 4; // 4 (Standard) or 3 (Blitz)
   bool isFastMode = false;
@@ -157,7 +156,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.4.9";
+  static const String appVersion = "4.8.3";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
@@ -398,10 +397,7 @@ class GameController extends ChangeNotifier {
     players[1].reset();
 
     if (!isMultiplayer && !isAsyncMatch) {
-      if (isOnlineBotBackfill) {
-        p1Name = Shop.instance.getDisplayName();
-        // p2Name already assigned to bot opponent name
-      } else if (isComputerPlaying) {
+      if (isComputerPlaying) {
         p1Name = customP1Name?.trim().isNotEmpty == true
             ? customP1Name!.trim()
             : "Player 1";
@@ -435,8 +431,6 @@ class GameController extends ChangeNotifier {
     required AiDifficulty difficulty,
     required int targetPieces,
     String? playerName,
-    bool botBackfill = false,
-    String? botName,
   }) {
     isMultiplayer = false;
     isPrivateRoom = false;
@@ -444,14 +438,10 @@ class GameController extends ChangeNotifier {
     isAsyncMatch = false;
     asyncCode = null;
     isComputerPlaying = true;
-    isOnlineBotBackfill = botBackfill;
     allowUndo = false;
     aiDifficulty = difficulty;
     targetScore = targetPieces == 3 ? 3 : 4;
     customP1Name = playerName;
-    if (botBackfill && botName != null) {
-      p2Name = botName;
-    }
     resetGame();
   }
 
@@ -467,7 +457,6 @@ class GameController extends ChangeNotifier {
     isAsyncMatch = false;
     asyncCode = null;
     isComputerPlaying = false;
-    isOnlineBotBackfill = false;
     allowUndo = enableUndo;
     targetScore = targetPieces == 3 ? 3 : 4;
     customP1Name = player1Name;
@@ -488,7 +477,6 @@ class GameController extends ChangeNotifier {
     isAsyncMatch = false;
     asyncCode = null;
     isComputerPlaying = false;
-    isOnlineBotBackfill = false;
     allowUndo = false;
     myPlayerIndex = playerIndex;
     multiplayerRoomId = roomId;
@@ -503,7 +491,6 @@ class GameController extends ChangeNotifier {
     isPrivateRoom = false;
     waitingForOpponent = false;
     isComputerPlaying = false;
-    isOnlineBotBackfill = false;
     allowUndo = false;
     isAsyncMatch = true;
 
@@ -1225,7 +1212,17 @@ class GameController extends ChangeNotifier {
 
   void _finalizeGameEnd() {
     if (_hasRecordedResult) return;
+    if (isAsyncMatch &&
+        asyncCode != null &&
+        asyncCode!.isNotEmpty &&
+        Shop.instance.hasRecordedAsyncResult(asyncCode!)) {
+      _hasRecordedResult = true;
+      return;
+    }
     _hasRecordedResult = true;
+    if (isAsyncMatch && asyncCode != null && asyncCode!.isNotEmpty) {
+      Shop.instance.markAsyncResultRecorded(asyncCode!);
+    }
 
     awardCoins();
 
@@ -1243,7 +1240,7 @@ class GameController extends ChangeNotifier {
       SoundService.instance.play("win", haptic: true, heavyHaptic: true);
     }
 
-    if (isMultiplayer || isAsyncMatch || isOnlineBotBackfill) {
+    if (isMultiplayer || isAsyncMatch) {
       Shop.instance.recordMatchResult(
         won: didIWin,
         isOnline: true,
@@ -1260,15 +1257,7 @@ class GameController extends ChangeNotifier {
   }
 
   void awardCoins() {
-    if (isOnlineBotBackfill) {
-      if (players[0].hasWon(targetScore: targetScore)) {
-        lastAwardedCoins = 5;
-        Shop.instance.addCoins(5, sync: false);
-      } else {
-        lastAwardedCoins = 2;
-        Shop.instance.addCoins(2, sync: false);
-      }
-    } else if (isComputerPlaying) {
+    if (isComputerPlaying) {
       if (players[0].hasWon(targetScore: targetScore)) {
         lastAwardedCoins = aiDifficulty.winCoins;
         Shop.instance.addCoins(aiDifficulty.winCoins, sync: false);
@@ -1453,9 +1442,7 @@ class GameController extends ChangeNotifier {
     currentMoveSet = piece.calculateMoveset(board.rollArray);
     highlightedTiles = {decision.destination};
 
-    statusText = isOnlineBotBackfill
-        ? "$p2Name is choosing..."
-        : "Computer is choosing...";
+    statusText = "Computer is choosing...";
     tipsText = "";
     notifyListeners();
 

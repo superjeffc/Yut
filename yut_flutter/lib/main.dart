@@ -1664,7 +1664,7 @@ void _showHowToPlayDialog(BuildContext context) {
                   "• 윷 Yut (+4, Bonus Roll): 6.25%\n"
                   "• 모 Mo (+5, Bonus Roll): 6.25%\n\n"
                   "COINS & QUESTS\n\n"
-                  "• Online / Friend / Online Bot Win: 5 Coins (Loss: 2)\n"
+                  "• Online / Friend Win: 5 Coins (Loss: 2)\n"
                   "• Vs AI Win: Easy 2 / Normal 3 / Hard 5 Coins (Loss: 1)\n"
                   "• Complete Daily Quests in Stats & Quests for bonus coins!\n",
                   style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
@@ -1800,7 +1800,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     // Detach animation host & restore saved offline avatar selection
     final c = _controllerRef;
     c?.detachAnimationHost();
-    if (c != null && (c.isMultiplayer || c.isAsyncMatch || c.isOnlineBotBackfill)) {
+    if (c != null && (c.isMultiplayer || c.isAsyncMatch)) {
       Shop.instance.resetSelection();
     }
     super.dispose();
@@ -3120,50 +3120,54 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                           ),
                                           textAlign: TextAlign.center,
                                         ),
-                                        const SizedBox(height: 12),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 7,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.amber
-                                                .withValues(alpha: 0.15),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                            border: Border.all(
-                                              color: Colors.amber
-                                                  .withValues(alpha: 0.4),
+                                        if (controller.lastAwardedCoins > 0 ||
+                                            !controller.isAsyncMatch) ...[
+                                          const SizedBox(height: 12),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 7,
                                             ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Image.asset(
-                                                "assets/images/medal.png",
-                                                width: 20,
-                                                height: 20,
-                                                errorBuilder: (_, _, _) =>
-                                                    const Icon(
-                                                  Icons.monetization_on,
-                                                  color: Colors.amber,
-                                                  size: 20,
-                                                ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber
+                                                  .withValues(alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: Colors.amber
+                                                    .withValues(alpha: 0.4),
                                               ),
-                                              const SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  "+${controller.lastAwardedCoins > 0 ? controller.lastAwardedCoins : 1} Coins Earned!",
-                                                  style: const TextStyle(
-                                                    fontSize: 14,
-                                                    color: Colors.amberAccent,
-                                                    fontWeight: FontWeight.bold,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Image.asset(
+                                                  "assets/images/medal.png",
+                                                  width: 20,
+                                                  height: 20,
+                                                  errorBuilder: (_, _, _) =>
+                                                      const Icon(
+                                                    Icons.monetization_on,
+                                                    color: Colors.amber,
+                                                    size: 20,
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    "+${controller.lastAwardedCoins > 0 ? controller.lastAwardedCoins : 1} Coins Earned!",
+                                                    style: const TextStyle(
+                                                      fontSize: 14,
+                                                      color: Colors.amberAccent,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                         if (controller.isMultiplayer &&
                                             controller
                                                 .opponentRematchRequested &&
