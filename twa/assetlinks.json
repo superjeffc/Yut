@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.superjeffc.yut",
+        "sha256_cert_fingerprints": ["FF:70:D5:6D:8F:07:D3:EA:C4:6B:74:A0:D8:33:06:53:03:71:E6:4A:63:A1:E8:DD:0A:48:50:41:93:71:70:DD"]
+      }
+    }]

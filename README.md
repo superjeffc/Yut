@@ -7,7 +7,7 @@ A full-stack, cross-platform implementation of Yut (pronounced *yoot*), a tradit
 ## Official Links & Resources
 
 - **Live Web Application (PWA):** [https://yut.superjeffc.com/](https://yut.superjeffc.com/)
-- **Google Play Store (Android):** [https://play.google.com/store/apps/details?id=com.jeffreychan.yunnori](https://play.google.com/store/apps/details?id=com.jeffreychan.yunnori)
+- **Google Play Store (Android):** [https://play.google.com/store/apps/details?id=com.superjeffc.yut](https://play.google.com/store/apps/details?id=com.superjeffc.yut)
 - **More Information About Yut:** [https://en.wikipedia.org/wiki/Yut](https://en.wikipedia.org/wiki/Yut)
 
 ---

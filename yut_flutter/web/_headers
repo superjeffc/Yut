@@ -25,3 +25,7 @@
 
 /flutter_service_worker.js
   Cache-Control: no-cache, must-revalidate
+
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=300, must-revalidate

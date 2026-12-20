@@ -7,3 +7,17 @@
 /captures
 app/release/*
 .wrangler/
+
+# Bubblewrap TWA build artifacts & signing keys
+*.keystore
+*.jks
+twa/.gradle/
+twa/app/build/
+twa/build/
+twa/local.properties
+twa/app-release-bundle.aab
+twa/app-release-signed.apk
+twa/*.idsig
+twa/app-release-unsigned-aligned.apk
+twa/app-release-unsigned.apk
+play-store-assets/

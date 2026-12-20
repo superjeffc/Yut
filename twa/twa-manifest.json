@@ -1,0 +1,47 @@
+{
+  "packageId": "com.superjeffc.yut",
+  "host": "yut.superjeffc.com",
+  "name": "Yut Game – Korean Strategy Board Game",
+  "launcherName": "Yut Game",
+  "display": "standalone",
+  "themeColor": "#1E262C",
+  "themeColorDark": "#1E262C",
+  "navigationColor": "#1E262C",
+  "navigationColorDark": "#1E262C",
+  "navigationDividerColor": "#1E262C",
+  "navigationDividerColorDark": "#1E262C",
+  "backgroundColor": "#1E262C",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://yut.superjeffc.com/icons/Icon-512.png?v=2",
+  "maskableIconUrl": "https://yut.superjeffc.com/icons/Icon-maskable-512.png?v=2",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "/home/superjeffreyc_cs/.keystores/yut-twa.keystore",
+    "alias": "yut-upload"
+  },
+  "appVersionCode": 1,
+  "appVersion": "4.8.4",
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://yut.superjeffc.com/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://yut.superjeffc.com/",
+  "minSdkVersion": 24,
+  "orientation": "default",
+  "fingerprints": [
+    {
+      "name": "Upload Key",
+      "value": "FF:70:D5:6D:8F:07:D3:EA:C4:6B:74:A0:D8:33:06:53:03:71:E6:4A:63:A1:E8:DD:0A:48:50:41:93:71:70:DD"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}
