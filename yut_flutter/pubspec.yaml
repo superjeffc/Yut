@@ -66,6 +66,8 @@ flutter:
   assets:
     - assets/images/
     - assets/audio/
+    - assets/audio/voices/ko/
+    - assets/audio/voices/en/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

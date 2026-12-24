@@ -25,6 +25,14 @@ void playWebSfx(String kind) {
   // Handled by SoundService on native platforms via synthesized PCM WAV BytesSource
 }
 
+void playWebVoice(String lang, String clipId) {
+  // Handled by SoundService on native platforms via dedicated AudioPlayer
+}
+
+void stopWebVoice() {
+  // Handled by SoundService on native platforms via dedicated AudioPlayer
+}
+
 void removeLoader() {}
 
 void openExternalUrl(String url) async {
