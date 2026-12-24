@@ -960,6 +960,20 @@ class Shop {
   bool getSfxEnabled() => _getBool("sfx_enabled", true);
   void setSfxEnabled(bool enabled) => _setBool("sfx_enabled", enabled);
 
+  bool getVoiceEnabled() => _getBool("voice_enabled", true);
+  void setVoiceEnabled(bool enabled) => _setBool("voice_enabled", enabled);
+
+  String getVoiceLang() {
+    final saved = _getString("voice_lang");
+    if (saved == "en" || saved == "ko") return saved!;
+    return "ko";
+  }
+
+  void setVoiceLang(String lang) {
+    final normalized = (lang == "en") ? "en" : "ko";
+    _setString("voice_lang", normalized);
+  }
+
   bool isFastMode() => _getBool("fast_mode", false);
   void setFastMode(bool fast) => _setBool("fast_mode", fast);
 

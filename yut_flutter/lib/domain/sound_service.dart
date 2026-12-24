@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
@@ -10,8 +11,103 @@ class SoundService {
   static final SoundService instance = SoundService._internal();
   SoundService._internal();
 
+  static const String defaultVoiceLang = 'ko';
+  static const List<String> supportedVoiceLangs = ['ko', 'en'];
+  static const Duration emoteVoiceCooldown = Duration(milliseconds: 1200);
+
+  static const Set<String> validVoiceClipIds = {
+    'roll_do',
+    'roll_gae',
+    'roll_geol',
+    'roll_yut',
+    'roll_mo',
+    'roll_backdo',
+    'event_capture',
+    'event_stack',
+    'event_finish',
+    'event_win',
+    'event_lose',
+    'emote_nice_roll',
+    'emote_nooo',
+    'emote_lucky',
+    'emote_lets_go',
+    'emote_oops',
+    'emote_gg',
+  };
+
   final Map<String, Uint8List> _nativeWavCache = {};
   AudioPlayer? _sfxPlayer;
+  AudioPlayer? _voicePlayer;
+  bool _nativeAudioUnavailable = false;
+  int _voicePlaySeq = 0;
+  DateTime? _lastEmoteVoiceAt;
+
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  @visibleForTesting
+  void Function(String lang, String clipId)? debugVoicePlaybackObserver;
+
+  @visibleForTesting
+  VoidCallback? debugVoiceStopObserver;
+
+  @visibleForTesting
+  void resetVoiceStateForTest() {
+    _lastEmoteVoiceAt = null;
+    _voicePlaySeq = 0;
+    clock = DateTime.now;
+    debugVoicePlaybackObserver = null;
+    debugVoiceStopObserver = null;
+  }
+
+  static String normalizeVoiceLang(String? lang) {
+    return lang == 'en' ? 'en' : defaultVoiceLang;
+  }
+
+  static String? rollVoiceClip(int rollValue) {
+    switch (rollValue) {
+      case 1:
+        return 'roll_do';
+      case 2:
+        return 'roll_gae';
+      case 3:
+        return 'roll_geol';
+      case 4:
+        return 'roll_yut';
+      case 5:
+        return 'roll_mo';
+      case -1:
+        return 'roll_backdo';
+      default:
+        return null;
+    }
+  }
+
+  static String? eventVoiceClip(String event) {
+    switch (event) {
+      case 'capture':
+        return 'event_capture';
+      case 'stack':
+        return 'event_stack';
+      case 'finish':
+        return 'event_finish';
+      case 'win':
+        return 'event_win';
+      case 'lose':
+        return 'event_lose';
+      default:
+        return null;
+    }
+  }
+
+  static String? emoteVoiceClip(String emoteId) {
+    final candidate = 'emote_$emoteId';
+    return validVoiceClipIds.contains(candidate) ? candidate : null;
+  }
+
+  static String voiceAssetPath(String lang, String clipId) {
+    return 'audio/voices/${normalizeVoiceLang(lang)}/$clipId.mp3';
+  }
 
   void play(String kind, {bool haptic = false, bool heavyHaptic = false}) {
     if (haptic && !kIsWeb) {
@@ -34,15 +130,141 @@ class SoundService {
     _playNativeSfx(kind);
   }
 
-  Future<void> _playNativeSfx(String kind) async {
-    try {
-      final bytes = _nativeWavCache.putIfAbsent(kind, () => _synthesizeWav(kind));
-      _sfxPlayer ??= AudioPlayer();
-      await _sfxPlayer!.stop();
-      await _sfxPlayer!.play(BytesSource(bytes));
-    } catch (_) {
-      // Safe fallback in headless/test environments without audio backend
+  void playVoice(
+    String clipId, {
+    String? lang,
+    bool ignoreToggle = false,
+    bool applyEmoteCooldown = false,
+  }) {
+    if (!validVoiceClipIds.contains(clipId)) return;
+    if (!ignoreToggle && !Shop.instance.getVoiceEnabled()) return;
+
+    final bool isEmoteClip = applyEmoteCooldown || clipId.startsWith('emote_');
+    if (isEmoteClip && !ignoreToggle) {
+      final now = clock();
+      if (_lastEmoteVoiceAt != null &&
+          now.difference(_lastEmoteVoiceAt!) < emoteVoiceCooldown) {
+        return;
+      }
+      _lastEmoteVoiceAt = now;
     }
+
+    final effectiveLang = normalizeVoiceLang(lang ?? Shop.instance.getVoiceLang());
+    final seq = ++_voicePlaySeq;
+    debugVoicePlaybackObserver?.call(effectiveLang, clipId);
+
+    if (kIsWeb) {
+      playWebVoice(effectiveLang, clipId);
+      return;
+    }
+
+    _playNativeVoice(voiceAssetPath(effectiveLang, clipId), seq);
+  }
+
+  void playRollVoice(
+    int rollValue, {
+    String? lang,
+    bool ignoreToggle = false,
+  }) {
+    final clip = rollVoiceClip(rollValue);
+    if (clip != null) {
+      playVoice(clip, lang: lang, ignoreToggle: ignoreToggle);
+    }
+  }
+
+  void playEventVoice(
+    String event, {
+    String? lang,
+    bool ignoreToggle = false,
+  }) {
+    final clip = eventVoiceClip(event);
+    if (clip != null) {
+      playVoice(clip, lang: lang, ignoreToggle: ignoreToggle);
+    }
+  }
+
+  void playEmoteVoice(
+    String emoteId, {
+    String? lang,
+    bool ignoreToggle = false,
+  }) {
+    final clip = emoteVoiceClip(emoteId);
+    if (clip != null) {
+      playVoice(
+        clip,
+        lang: lang,
+        ignoreToggle: ignoreToggle,
+        applyEmoteCooldown: true,
+      );
+    }
+  }
+
+  void stopVoice() {
+    _voicePlaySeq++;
+    debugVoiceStopObserver?.call();
+    if (kIsWeb) {
+      stopWebVoice();
+      return;
+    }
+    _stopNativeVoice();
+  }
+
+  void _playNativeSfx(String kind) {
+    if (_nativeAudioUnavailable) return;
+    runZonedGuarded(() async {
+      try {
+        final bytes =
+            _nativeWavCache.putIfAbsent(kind, () => _synthesizeWav(kind));
+        _sfxPlayer ??= AudioPlayer();
+        await _sfxPlayer!.stop();
+        await _sfxPlayer!.play(BytesSource(bytes));
+      } on MissingPluginException {
+        _nativeAudioUnavailable = true;
+      } catch (_) {
+        // Safe fallback in headless/test environments without audio backend
+      }
+    }, (error, _) {
+      if (error is MissingPluginException) {
+        _nativeAudioUnavailable = true;
+      }
+    });
+  }
+
+  void _playNativeVoice(String assetPath, int seq) {
+    if (_nativeAudioUnavailable) return;
+    runZonedGuarded(() async {
+      try {
+        _voicePlayer ??= AudioPlayer();
+        await _voicePlayer!.stop();
+        if (seq != _voicePlaySeq) return;
+        await _voicePlayer!.play(AssetSource(assetPath));
+      } on MissingPluginException {
+        _nativeAudioUnavailable = true;
+      } catch (_) {
+        // Safe fallback in headless/test environments without audio backend
+      }
+    }, (error, _) {
+      if (error is MissingPluginException) {
+        _nativeAudioUnavailable = true;
+      }
+    });
+  }
+
+  void _stopNativeVoice() {
+    if (_nativeAudioUnavailable || _voicePlayer == null) return;
+    runZonedGuarded(() async {
+      try {
+        await _voicePlayer?.stop();
+      } on MissingPluginException {
+        _nativeAudioUnavailable = true;
+      } catch (_) {
+        // Safe fallback in headless/test environments without audio backend
+      }
+    }, (error, _) {
+      if (error is MissingPluginException) {
+        _nativeAudioUnavailable = true;
+      }
+    });
   }
 
   Uint8List _synthesizeWav(String kind) {

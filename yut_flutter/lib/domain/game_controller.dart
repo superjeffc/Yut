@@ -156,7 +156,7 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.8.5";
+  static const String appVersion = "4.9.0";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
@@ -541,6 +541,7 @@ class GameController extends ChangeNotifier {
 
   void showEmote(int playerIndex, String emoteId) {
     SoundService.instance.play("emote");
+    SoundService.instance.playEmoteVoice(emoteId);
     if (playerIndex == 0) {
       p1Emote = emoteId;
       _p1EmoteTimer?.cancel();
@@ -596,10 +597,14 @@ class GameController extends ChangeNotifier {
     int? rollValue,
     String? status,
   }) {
+    final bool justLanded = showResult && !showLandedSticks;
     if (rollValue != null) currentRollValue = rollValue;
     isRollInProgress = inProgress;
     showLandedSticks = showResult;
     if (status != null) statusText = status;
+    if (justLanded) {
+      SoundService.instance.playRollVoice(currentRollValue);
+    }
     notifyListeners();
   }
 
@@ -699,6 +704,7 @@ class GameController extends ChangeNotifier {
     } else {
       SoundService.instance.play("land", haptic: true);
     }
+    SoundService.instance.playRollVoice(currentRollValue);
     notifyListeners();
 
     await _cancellableDelay(_scaledMs(560));
@@ -1107,6 +1113,14 @@ class GameController extends ChangeNotifier {
       return;
     }
 
+    if (dest == 32) {
+      SoundService.instance.playEventVoice("finish");
+    } else if (isCapture) {
+      SoundService.instance.playEventVoice("capture");
+    } else if (isStack) {
+      SoundService.instance.playEventVoice("stack");
+    }
+
     if (isCapture) {
       statusText = "Captured Opponent's Piece!";
       tipsText = "Roll again!";
@@ -1270,8 +1284,10 @@ class GameController extends ChangeNotifier {
         haptic: true,
         heavyHaptic: true,
       );
+      SoundService.instance.playEventVoice(didIWin ? "win" : "lose");
     } else {
       SoundService.instance.play("win", haptic: true, heavyHaptic: true);
+      SoundService.instance.playEventVoice("win");
     }
 
     if (isMultiplayer || isAsyncMatch) {
@@ -1580,9 +1596,34 @@ class GameController extends ChangeNotifier {
 
     players[movePlayer].pieces[pieceIdx].location = toLoc;
 
+    bool opponentMoveWins =
+        state["isGameOver"] == true || lastMove["isGameOver"] == true;
+    if (!opponentMoveWins && toLoc == 32) {
+      final int stateTarget =
+          (state["targetScore"] as num?)?.toInt() == 3 ? 3 : targetScore;
+      final List<dynamic> posList =
+          (movePlayer == 0 ? state["p1Pieces"] : state["p2Pieces"]) as List? ??
+              const [];
+      final List<dynamic> valList =
+          (movePlayer == 0 ? state["p1Values"] : state["p2Values"]) as List? ??
+              const [];
+      int projectedScore = 0;
+      for (int i = 0; i < posList.length; i++) {
+        if ((posList[i] as num).toInt() == 32) {
+          projectedScore += i < valList.length ? (valList[i] as num).toInt() : 1;
+        }
+      }
+      if (projectedScore >= stateTarget) {
+        opponentMoveWins = true;
+      }
+    }
+
     if (toLoc == 32) {
       if (!activeMoveSpec.finishSfxPlayed) {
         SoundService.instance.play("finish", haptic: true);
+      }
+      if (!opponentMoveWins) {
+        SoundService.instance.playEventVoice("finish");
       }
     } else {
       activeLandingEffect = LandingEffect(
@@ -1593,8 +1634,10 @@ class GameController extends ChangeNotifier {
       );
       if (isCapture) {
         SoundService.instance.play("capture", haptic: true);
+        SoundService.instance.playEventVoice("capture");
       } else if (isStack) {
         SoundService.instance.play("stack");
+        SoundService.instance.playEventVoice("stack");
       }
     }
 

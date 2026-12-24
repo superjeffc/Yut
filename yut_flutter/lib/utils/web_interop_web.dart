@@ -21,6 +21,18 @@ void playWebSfx(String kind) {
   } catch (_) {}
 }
 
+void playWebVoice(String lang, String clipId) {
+  try {
+    _window.callMethod('playYutVoice'.toJS, lang.toJS, clipId.toJS);
+  } catch (_) {}
+}
+
+void stopWebVoice() {
+  try {
+    _window.callMethod('stopYutVoice'.toJS);
+  } catch (_) {}
+}
+
 void removeLoader() {
   try {
     _window.callMethod('removeLoader'.toJS);

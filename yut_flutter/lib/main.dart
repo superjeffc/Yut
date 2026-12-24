@@ -1030,7 +1030,10 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
             return AlertDialog(
               backgroundColor: const Color(0xFF2C3E50),
               insetPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+              contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+              actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
               ),
@@ -1049,6 +1052,8 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SwitchListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -3),
                         contentPadding: EdgeInsets.zero,
                         activeThumbColor: Colors.cyan,
                         title: const Text("Background Music",
@@ -1061,6 +1066,8 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                         },
                       ),
                       SwitchListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -3),
                         contentPadding: EdgeInsets.zero,
                         activeThumbColor: Colors.cyan,
                         title: const Text("Sound Effects (SFX)",
@@ -1073,6 +1080,40 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                         },
                       ),
                       SwitchListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -3),
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.cyan,
+                        title: const Text("Voice Announcer",
+                            style: TextStyle(color: Colors.white)),
+                        value: shop.getVoiceEnabled(),
+                        onChanged: (val) {
+                          setStateDialog(() => shop.setVoiceEnabled(val));
+                          if (val) {
+                            SoundService.instance.playVoice("roll_yut");
+                          } else {
+                            SoundService.instance.stopVoice();
+                          }
+                          setState(() {});
+                        },
+                      ),
+                      _buildVoiceLangSelector(
+                        currentLang: shop.getVoiceLang(),
+                        enabled: shop.getVoiceEnabled(),
+                        compact: true,
+                        onSelect: (lang) {
+                          setStateDialog(() => shop.setVoiceLang(lang));
+                          SoundService.instance.playVoice(
+                            "roll_yut",
+                            lang: lang,
+                            ignoreToggle: true,
+                          );
+                          setState(() {});
+                        },
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -3),
                         contentPadding: EdgeInsets.zero,
                         activeThumbColor: Colors.amberAccent,
                         title: const Text("Fast Animations (2x)",
@@ -1085,8 +1126,10 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                           setStateDialog(() => controller.setFastMode(val));
                         },
                       ),
-                      const Divider(color: Colors.grey),
+                      const Divider(color: Colors.grey, height: 10),
                       ListTile(
+                        dense: true,
+                        visualDensity: const VisualDensity(vertical: -2),
                         contentPadding: EdgeInsets.zero,
                         leading:
                             const Icon(Icons.sync_rounded, color: Colors.cyan),
@@ -1112,7 +1155,7 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                           _showSyncDevicesDialog(context);
                         },
                       ),
-                      const Divider(color: Colors.grey),
+                      const Divider(color: Colors.grey, height: 10),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.share, color: Colors.cyan),
@@ -1698,75 +1741,376 @@ class _SyncDevicesDialogState extends State<_SyncDevicesDialog> {
   }
 }
 
-void _showHowToPlayDialog(BuildContext context) {
-  showDialog(
-    context: context,
-    builder: (context) {
-      return AlertDialog(
-        backgroundColor: const Color(0xFF2C3E50),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          "How To Play",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: SizedBox(
-          width: min(MediaQuery.of(context).size.width - 40, 440),
-          height: min(480.0, MediaQuery.of(context).size.height * 0.65),
-          child: Scrollbar(
-            child: ListView(
-              padding: const EdgeInsets.only(right: 8),
+Widget _buildVoiceLangSelector({
+  required String currentLang,
+  required bool enabled,
+  required ValueChanged<String> onSelect,
+  bool compact = false,
+}) {
+  Widget langButton({
+    required String code,
+    required String label,
+  }) {
+    final bool selected = currentLang == code;
+    return Expanded(
+      child: InkWell(
+        key: ValueKey('voice_lang_$code'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => onSelect(code),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: compact ? 6 : 8,
+          ),
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFF56AFC1).withValues(alpha: enabled ? 0.32 : 0.16)
+                : const Color(0xFF1F2B34),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? (enabled
+                      ? Colors.cyanAccent
+                      : Colors.cyanAccent.withValues(alpha: 0.45))
+                  : Colors.white24,
+              width: selected ? 1.5 : 1.0,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  "assets/images/banner.png",
-                  height: 95,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox(),
+                Icon(
+                  Icons.volume_up_rounded,
+                  size: 14,
+                  color: selected ? Colors.cyanAccent : Colors.white54,
                 ),
-                const SizedBox(height: 14),
-                const Text(
-                  "OBJECTIVE\n\nBe the first player to move all of your pieces (4 in Standard, 3 in Blitz) around the board and cross home.\n\n"
-                  "ROLL PHASE\n\nTap THROW to toss 4 wooden Yut sticks. Rolling Yut (+4), Mo (+5), or capturing an opponent grants a bonus roll! Tap the stick overlay anytime to speed through.\n",
-                  style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
-                ),
-                const Text(
-                  "MOVE PHASE & PRO TIPS\n\n"
-                  "• Tap any jumping piece (or + New Piece) to see dotted path previews and tile badges (Capture, Stack, Shortcut, Finish).\n"
-                  "• Tap a roll circle at the bottom to filter moves for that specific roll.\n"
-                  "• Landing on orange corners or the center opens faster diagonal shortcuts!\n",
-                  style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
-                ),
-                Image.asset(
-                  "assets/images/yellow_tile_example.png",
-                  height: 220,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox(),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  "POSSIBLE ROLLS & ODDS\n\n"
-                  "• 뒷도 Back-Do (-1): 6.25%\n"
-                  "• 도 Do (+1): 18.75%\n"
-                  "• 개 Gae (+2): 37.50%\n"
-                  "• 걸 Geol (+3): 25.00%\n"
-                  "• 윷 Yut (+4, Bonus Roll): 6.25%\n"
-                  "• 모 Mo (+5, Bonus Roll): 6.25%\n\n"
-                  "COINS & QUESTS\n\n"
-                  "• Online / Friend Win: 5 Coins (Loss: 2)\n"
-                  "• Vs AI Win: Easy 2 / Normal 3 / Hard 5 Coins (Loss: 1)\n"
-                  "• Complete Daily Quests in Stats & Quests for bonus coins!\n",
-                  style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("GOT IT", style: TextStyle(color: Colors.cyanAccent)),
+      ),
+    );
+  }
+
+  return Padding(
+    padding: EdgeInsets.only(bottom: compact ? 4 : 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!compact) ...[
+          const Text(
+            "Voice Pack (tap to preview)",
+            style: TextStyle(color: Colors.white60, fontSize: 11.5),
           ),
+          const SizedBox(height: 6),
         ],
+        Row(
+          children: [
+            langButton(code: "ko", label: "한국어 Korean"),
+            const SizedBox(width: 8),
+            langButton(code: "en", label: "English"),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _RollGuideEntry {
+  final int rollValue;
+  final String clipId;
+  final String label;
+  final String stepBadge;
+  final String oddsDetail;
+  final Color accent;
+
+  const _RollGuideEntry({
+    required this.rollValue,
+    required this.clipId,
+    required this.label,
+    required this.stepBadge,
+    required this.oddsDetail,
+    required this.accent,
+  });
+}
+
+const List<_RollGuideEntry> _kRollGuideEntries = [
+  _RollGuideEntry(
+    rollValue: 1,
+    clipId: 'roll_do',
+    label: 'Do / 도',
+    stepBadge: '+1',
+    oddsDetail: '18.75%',
+    accent: Color(0xFF56AFC1),
+  ),
+  _RollGuideEntry(
+    rollValue: 2,
+    clipId: 'roll_gae',
+    label: 'Gae / 개',
+    stepBadge: '+2',
+    oddsDetail: '37.50%',
+    accent: Color(0xFF3498DB),
+  ),
+  _RollGuideEntry(
+    rollValue: 3,
+    clipId: 'roll_geol',
+    label: 'Geol / 걸',
+    stepBadge: '+3',
+    oddsDetail: '25.00%',
+    accent: Color(0xFF2ECC71),
+  ),
+  _RollGuideEntry(
+    rollValue: 4,
+    clipId: 'roll_yut',
+    label: 'Yut / 윷',
+    stepBadge: '+4',
+    oddsDetail: '6.25% • Bonus Roll',
+    accent: Color(0xFFF1C40F),
+  ),
+  _RollGuideEntry(
+    rollValue: 5,
+    clipId: 'roll_mo',
+    label: 'Mo / 모',
+    stepBadge: '+5',
+    oddsDetail: '6.25% • Bonus Roll',
+    accent: Color(0xFFAB47BC),
+  ),
+  _RollGuideEntry(
+    rollValue: -1,
+    clipId: 'roll_backdo',
+    label: 'Back Do / 빽도',
+    stepBadge: '-1',
+    oddsDetail: '6.25% • 1 step back',
+    accent: Color(0xFFE67E22),
+  ),
+];
+
+void _showHowToPlayDialog(BuildContext context) {
+  showDialog(
+    context: context,
+    builder: (context) {
+      int? lastPreviewedRoll;
+      return StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            backgroundColor: const Color(0xFF2C3E50),
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            title: const Text(
+              "How To Play",
+              style:
+                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+            content: SizedBox(
+              width: min(MediaQuery.of(context).size.width - 40, 440),
+              height: min(480.0, MediaQuery.of(context).size.height * 0.65),
+              child: Scrollbar(
+                child: ListView(
+                  padding: const EdgeInsets.only(right: 8),
+                  children: [
+                    Image.asset(
+                      "assets/images/banner.png",
+                      height: 95,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox(),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      "OBJECTIVE\n\nBe the first player to move all of your pieces (4 in Standard, 3 in Blitz) around the board and cross home.\n\n"
+                      "ROLL PHASE\n\nTap THROW to toss 4 wooden Yut sticks. Rolling Yut (+4), Mo (+5), or capturing an opponent grants a bonus roll! Tap the stick overlay anytime to speed through.\n",
+                      style: TextStyle(
+                          color: Colors.white, fontSize: 14, height: 1.45),
+                    ),
+                    const Text(
+                      "MOVE PHASE & PRO TIPS\n\n"
+                      "• Tap any jumping piece (or + New Piece) to see dotted path previews and tile badges (Capture, Stack, Shortcut, Finish).\n"
+                      "• Tap a roll circle at the bottom to filter moves for that specific roll.\n"
+                      "• Landing on orange corners or the center opens faster diagonal shortcuts!\n",
+                      style: TextStyle(
+                          color: Colors.white, fontSize: 14, height: 1.45),
+                    ),
+                    Image.asset(
+                      "assets/images/yellow_tile_example.png",
+                      height: 220,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox(),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      "POSSIBLE ROLLS & ODDS",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.volume_up_rounded,
+                          color: Colors.cyanAccent,
+                          size: 14,
+                        ),
+                        SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            "Tap any roll to hear Korean pronunciation",
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    for (final entry in _kRollGuideEntries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Material(
+                          color: lastPreviewedRoll == entry.rollValue
+                              ? entry.accent.withValues(alpha: 0.22)
+                              : const Color(0xFF1F2B34),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            key: ValueKey('rules_pronounce_${entry.clipId}'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              setDialogState(
+                                () => lastPreviewedRoll = entry.rollValue,
+                              );
+                              SoundService.instance.playRollVoice(
+                                entry.rollValue,
+                                lang: 'ko',
+                                ignoreToggle: true,
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: lastPreviewedRoll == entry.rollValue
+                                      ? entry.accent
+                                      : Colors.white12,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 34,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: entry.accent
+                                          .withValues(alpha: 0.20),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: entry.accent
+                                            .withValues(alpha: 0.7),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      entry.stepBadge,
+                                      style: TextStyle(
+                                        color: entry.accent,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          entry.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        Text(
+                                          entry.oddsDetail,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: Colors.cyanAccent
+                                          .withValues(alpha: 0.14),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.volume_up_rounded,
+                                      color: Colors.cyanAccent,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      "COINS & QUESTS\n\n"
+                      "• Online / Friend Win: 5 Coins (Loss: 2)\n"
+                      "• Vs AI Win: Easy 2 / Normal 3 / Hard 5 Coins (Loss: 1)\n"
+                      "• Complete Daily Quests in Stats & Quests for bonus coins!\n",
+                      style: TextStyle(
+                          color: Colors.white, fontSize: 14, height: 1.45),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("GOT IT",
+                    style: TextStyle(color: Colors.cyanAccent)),
+              ),
+            ],
+          );
+        },
       );
     },
   );
@@ -1884,6 +2228,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     _reconnectGraceTimer?.cancel();
     _autoReconnectTimer?.cancel();
     _gameChannel?.sink.close();
+    SoundService.instance.stopVoice();
 
     // Detach animation host & restore saved offline avatar selection
     final c = _controllerRef;
@@ -1901,6 +2246,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
       pauseBackgroundMusic();
+      SoundService.instance.stopVoice();
     } else if (state == AppLifecycleState.resumed) {
       updateMusicPlayback();
     }
@@ -3807,6 +4153,35 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         setSheetState(() => shop.setSfxEnabled(v));
                         if (v) SoundService.instance.play("tap");
                       },
+                    ),
+                    SwitchListTile(
+                      activeThumbColor: Colors.cyanAccent,
+                      title: const Text("Voice Announcer",
+                          style: TextStyle(color: Colors.white)),
+                      value: shop.getVoiceEnabled(),
+                      onChanged: (v) {
+                        setSheetState(() => shop.setVoiceEnabled(v));
+                        if (v) {
+                          SoundService.instance.playVoice("roll_yut");
+                        } else {
+                          SoundService.instance.stopVoice();
+                        }
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _buildVoiceLangSelector(
+                        currentLang: shop.getVoiceLang(),
+                        enabled: shop.getVoiceEnabled(),
+                        onSelect: (lang) {
+                          setSheetState(() => shop.setVoiceLang(lang));
+                          SoundService.instance.playVoice(
+                            "roll_yut",
+                            lang: lang,
+                            ignoreToggle: true,
+                          );
+                        },
+                      ),
                     ),
                     SwitchListTile(
                       activeThumbColor: Colors.amberAccent,

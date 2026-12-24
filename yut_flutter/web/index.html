@@ -156,11 +156,74 @@
     window.flutterWebRenderer = "html";
 
     var bgMusic = null;
+    var _bgBaseVolume = 0.3;
+    var _bgDuckedVolume = 0.10;
+    var _isVoiceDucking = false;
+    var _bgRestoreTimer = null;
+    var _bgSafetyTimer = null;
+
+    function _setBgVolumeSafe(vol) {
+      if (!bgMusic) return;
+      try {
+        bgMusic.volume = Math.max(0, Math.min(1, vol));
+      } catch (_) {}
+    }
+
+    function _duckBgMusic() {
+      _isVoiceDucking = true;
+      if (_bgRestoreTimer) {
+        clearInterval(_bgRestoreTimer);
+        _bgRestoreTimer = null;
+      }
+      if (_bgSafetyTimer) {
+        clearTimeout(_bgSafetyTimer);
+        _bgSafetyTimer = null;
+      }
+      _setBgVolumeSafe(_bgDuckedVolume);
+      _bgSafetyTimer = setTimeout(function() {
+        _restoreBgMusic(false);
+      }, 5000);
+    }
+
+    function _restoreBgMusic(immediate) {
+      _isVoiceDucking = false;
+      if (_bgSafetyTimer) {
+        clearTimeout(_bgSafetyTimer);
+        _bgSafetyTimer = null;
+      }
+      if (_bgRestoreTimer) {
+        clearInterval(_bgRestoreTimer);
+        _bgRestoreTimer = null;
+      }
+      if (!bgMusic) return;
+      if (immediate) {
+        _setBgVolumeSafe(_bgBaseVolume);
+        return;
+      }
+      var steps = 6;
+      var step = 0;
+      var startVol = typeof bgMusic.volume === 'number' ? bgMusic.volume : _bgDuckedVolume;
+      _bgRestoreTimer = setInterval(function() {
+        step++;
+        if (_isVoiceDucking || !bgMusic) {
+          clearInterval(_bgRestoreTimer);
+          _bgRestoreTimer = null;
+          return;
+        }
+        var t = Math.min(1, step / steps);
+        _setBgVolumeSafe(startVol + (_bgBaseVolume - startVol) * t);
+        if (step >= steps) {
+          clearInterval(_bgRestoreTimer);
+          _bgRestoreTimer = null;
+        }
+      }, 30);
+    }
+
     function playBackgroundMusic() {
       if (!bgMusic) {
         bgMusic = new Audio('assets/assets/audio/song.mp3');
         bgMusic.loop = true;
-        bgMusic.volume = 0.3;
+        bgMusic.volume = _isVoiceDucking ? _bgDuckedVolume : _bgBaseVolume;
       }
       bgMusic.play().catch(function(error) {
         console.log("Audio autoplay blocked by browser policy. Will retry on next interaction.");
@@ -263,6 +326,160 @@
           _playTone(ctx, 520, 0, 0.045, 'sine', 0.09, 600);
         }
       } catch (_) {}
+    }
+
+    // Dedicated voice announcer & emote channel (separate from SFX, interrupts prior voice)
+    var _voiceBufferCache = {};
+    var _voiceFetchCache = {};
+    var _voiceHtmlCache = {};
+    var _activeVoiceSource = null;
+    var _activeVoiceAudio = null;
+    var _voicePlayToken = 0;
+
+    function _stopActiveVoiceNodes() {
+      if (_activeVoiceSource) {
+        try {
+          _activeVoiceSource.onended = null;
+          _activeVoiceSource.stop(0);
+          _activeVoiceSource.disconnect();
+        } catch (_) {}
+        _activeVoiceSource = null;
+      }
+      if (_activeVoiceAudio) {
+        try {
+          _activeVoiceAudio.onended = null;
+          _activeVoiceAudio.onerror = null;
+          _activeVoiceAudio.pause();
+          _activeVoiceAudio.currentTime = 0;
+        } catch (_) {}
+        _activeVoiceAudio = null;
+      }
+    }
+
+    function stopYutVoice() {
+      _voicePlayToken++;
+      _stopActiveVoiceNodes();
+      _restoreBgMusic(true);
+    }
+
+    function _playVoiceHtmlFallback(key, url, token) {
+      try {
+        var audio = _voiceHtmlCache[key];
+        if (!audio) {
+          audio = new Audio(url);
+          audio.preload = 'auto';
+          _voiceHtmlCache[key] = audio;
+        }
+        _stopActiveVoiceNodes();
+        if (token !== _voicePlayToken) return;
+        _activeVoiceAudio = audio;
+        audio.currentTime = 0;
+        audio.volume = 0.95;
+        audio.onended = function() {
+          if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+          if (token === _voicePlayToken) _restoreBgMusic(false);
+        };
+        audio.onerror = function() {
+          if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+          if (token === _voicePlayToken) _restoreBgMusic(false);
+        };
+        var p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function() {
+            if (_activeVoiceAudio === audio) _activeVoiceAudio = null;
+            if (token === _voicePlayToken) _restoreBgMusic(false);
+          });
+        }
+      } catch (_) {
+        if (token === _voicePlayToken) _restoreBgMusic(false);
+      }
+    }
+
+    function _startDecodedVoiceBuffer(ctx, buffer, token) {
+      if (token !== _voicePlayToken) return;
+      try {
+        _stopActiveVoiceNodes();
+        var src = ctx.createBufferSource();
+        var gain = ctx.createGain();
+        src.buffer = buffer;
+        gain.gain.value = 0.95;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        _activeVoiceSource = src;
+        src.onended = function() {
+          if (_activeVoiceSource === src) _activeVoiceSource = null;
+          if (token === _voicePlayToken) _restoreBgMusic(false);
+        };
+        src.start(0);
+      } catch (_) {
+        if (token === _voicePlayToken) _restoreBgMusic(false);
+      }
+    }
+
+    function _decodeAudioCompat(ctx, arrayBuffer) {
+      return new Promise(function(resolve, reject) {
+        try {
+          var ret = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+          if (ret && typeof ret.then === 'function') {
+            ret.then(resolve, reject);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    function playYutVoice(lang, clipId) {
+      var safeLang = (lang === 'en') ? 'en' : 'ko';
+      var safeClip = String(clipId || '').replace(/[^a-z0-9_-]/gi, '');
+      if (!safeClip) return;
+
+      var key = safeLang + '/' + safeClip;
+      var url = 'assets/assets/audio/voices/' + key + '.mp3';
+      var token = ++_voicePlayToken;
+      _stopActiveVoiceNodes();
+      _duckBgMusic();
+
+      var ctx = _getSfxCtx();
+      if (!ctx || typeof fetch !== 'function') {
+        _playVoiceHtmlFallback(key, url, token);
+        return;
+      }
+
+      if (_voiceBufferCache[key]) {
+        _startDecodedVoiceBuffer(ctx, _voiceBufferCache[key], token);
+        return;
+      }
+
+      if (!_voiceFetchCache[key]) {
+        _voiceFetchCache[key] = fetch(url)
+          .then(function(res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.arrayBuffer();
+          })
+          .then(function(buf) {
+            return _decodeAudioCompat(ctx, buf);
+          })
+          .then(function(decoded) {
+            _voiceBufferCache[key] = decoded;
+            delete _voiceFetchCache[key];
+            return decoded;
+          })
+          .catch(function(err) {
+            delete _voiceFetchCache[key];
+            throw err;
+          });
+      }
+
+      _voiceFetchCache[key]
+        .then(function(decoded) {
+          _startDecodedVoiceBuffer(ctx, decoded, token);
+        })
+        .catch(function() {
+          if (token === _voicePlayToken) {
+            _playVoiceHtmlFallback(key, url, token);
+          }
+        });
     }
 
     function getQueryParam(name) {
