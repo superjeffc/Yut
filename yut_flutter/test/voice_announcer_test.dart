@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -96,6 +98,39 @@ void main() {
       expect(
         SoundService.voiceAssetPath('invalid', 'roll_do'),
         'audio/voices/ko/roll_do.mp3',
+      );
+    });
+
+    test('all 34 pre-generated voice MP3 assets exist on disk within size budget',
+        () {
+      int fileCount = 0;
+      int totalBytes = 0;
+
+      for (final lang in SoundService.supportedVoiceLangs) {
+        for (final clipId in SoundService.validVoiceClipIds) {
+          final assetRelPath = 'assets/${SoundService.voiceAssetPath(lang, clipId)}';
+          final file = File(assetRelPath);
+          expect(
+            file.existsSync(),
+            isTrue,
+            reason: 'Missing voice asset: $assetRelPath',
+          );
+          final size = file.lengthSync();
+          expect(
+            size,
+            greaterThan(1024),
+            reason: 'Voice asset unexpectedly small ($size B): $assetRelPath',
+          );
+          fileCount++;
+          totalBytes += size;
+        }
+      }
+
+      expect(fileCount, 34);
+      expect(
+        totalBytes,
+        lessThanOrEqualTo(500 * 1024),
+        reason: 'Total voice pack size ($totalBytes B) exceeded 500 KB budget',
       );
     });
 
