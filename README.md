@@ -65,11 +65,12 @@ Your available movement options are displayed on screen.
        |                                |
        | HTTPS (REST)                   | WebSockets (Real-time State)
        v                                v
-[ Cloudflare Pages / Functions ]    [ Cloudflare Durable Objects ]
-  - /api/sync.js (Anonymous Sync)     - YutLobby (Matchmaking Queue)
-  - /api/leaderboard.js (Ranks)       - YutGameRoom (Game State & Broadcasts)
-  - /api/async_games.js (Async)
-  - /api/ws (WebSocket Proxy)
+[ Cloudflare Workers (superjeffc-yut) ] [ Cloudflare Durable Objects ]
+  - Static Assets (Flutter Web)         - YutLobby (Matchmaking Queue)
+  - /api/sync (Anonymous Sync)          - YutGameRoom (Game State & Broadcasts)
+  - /api/leaderboard (Ranks)
+  - /api/async_games (Async)
+  - /api/ws/* (WebSocket Proxy)
        |
        v
 [ Cloudflare D1 Database ]
@@ -97,14 +98,16 @@ Your available movement options are displayed on screen.
 ├── yut_multiplayer/    # Real-time WebSocket game server (Cloudflare Durable Objects)
 │   └── src/
 │       └── index.js    # YutGameRoom and YutLobby Durable Object definitions
-├── functions/          # Cloudflare Pages Functions API endpoints
+├── worker/             # Cloudflare Worker entrypoint (superjeffc-yut)
+│   └── index.js        # Routes /api/* handlers and serves Flutter Web static assets
+├── functions/          # API & WebSocket handlers imported by worker/index.js
 │   └── api/
 │       ├── sync.js        # Anonymous key-based cross-device profile sync
 │       ├── leaderboard.js # First-name-only anonymous leaderboard
 │       ├── async_games.js # Turn-based async friend matches
 │       └── ws/         # Edge WebSocket connection dispatcher
 ├── app/                # Native Android module
-├── wrangler.toml       # Cloudflare Pages configuration & D1/Durable Object bindings
+├── wrangler.jsonc      # Cloudflare Worker configuration & D1/Durable Object bindings
 └── README.md           # Project documentation
 ```
 
