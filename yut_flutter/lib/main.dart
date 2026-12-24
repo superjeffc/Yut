@@ -827,6 +827,11 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                   ],
                                 ),
                               ),
+
+                              if (kIsWeb && !isStandaloneWebApp()) ...[
+                                const SizedBox(height: 14),
+                                _googlePlayPill(),
+                              ],
                             ],
                           ),
                         ),
@@ -837,6 +842,66 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  static const String _kYutPlayStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.superjeffc.yut';
+
+  Widget _googlePlayPill() {
+    return Tooltip(
+      message: 'Download Yut on Google Play',
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: const Color(0xFF1F2B34).withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: const Color(0xFF34D399).withValues(alpha: 0.55),
+            ),
+          ),
+          child: InkWell(
+            onTap: () {
+              SoundService.instance.play("tap");
+              openExternalUrl(_kYutPlayStoreUrl);
+            },
+            borderRadius: BorderRadius.circular(22),
+            splashColor: const Color(0xFF34D399).withValues(alpha: 0.2),
+            hoverColor: const Color(0xFF34D399).withValues(alpha: 0.12),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _GooglePlayMark(
+                    size: 16,
+                    color: Color(0xFF34D399),
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Get it on Google Play',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    color: Color(0xFF34D399),
+                    size: 14,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1068,6 +1133,29 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                         }
                       },
                     ),
+                      if (kIsWeb && !isStandaloneWebApp())
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const _GooglePlayMark(
+                            size: 20,
+                            color: Color(0xFF34D399),
+                          ),
+                          title: const Text(
+                            "Get on Google Play",
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          subtitle: const Text(
+                            "Install the Android app",
+                            style: TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            openExternalUrl(_kYutPlayStoreUrl);
+                          },
+                        ),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.info, color: Colors.cyan),
@@ -4347,4 +4435,72 @@ class _AnimatedPieceState extends State<AnimatedPiece> {
       gaplessPlayback: true,
     );
   }
+}
+
+class _GooglePlayMark extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const _GooglePlayMark({
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GooglePlayMarkPainter(color),
+    );
+  }
+}
+
+class _GooglePlayMarkPainter extends CustomPainter {
+  final Color color;
+
+  const _GooglePlayMarkPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    final left = Path()
+      ..moveTo(3.0 * s, 3.0 * s)
+      ..lineTo(12.8 * s, 12.0 * s)
+      ..lineTo(3.0 * s, 21.0 * s)
+      ..close();
+
+    final top = Path()
+      ..moveTo(4.6 * s, 2.4 * s)
+      ..lineTo(16.4 * s, 9.2 * s)
+      ..lineTo(13.9 * s, 11.4 * s)
+      ..close();
+
+    final bottom = Path()
+      ..moveTo(4.6 * s, 21.6 * s)
+      ..lineTo(13.9 * s, 12.6 * s)
+      ..lineTo(16.4 * s, 14.8 * s)
+      ..close();
+
+    final right = Path()
+      ..moveTo(17.3 * s, 9.7 * s)
+      ..lineTo(20.9 * s, 11.8 * s)
+      ..lineTo(20.9 * s, 12.2 * s)
+      ..lineTo(17.3 * s, 14.3 * s)
+      ..lineTo(14.8 * s, 12.0 * s)
+      ..close();
+
+    canvas.drawPath(left, paint);
+    canvas.drawPath(top, paint);
+    canvas.drawPath(bottom, paint);
+    canvas.drawPath(right, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GooglePlayMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

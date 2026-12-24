@@ -93,3 +93,12 @@ void clearUrlQueryParams() {
     _window.callMethod('clearQueryParams'.toJS);
   } catch (_) {}
 }
+
+bool isStandaloneWebApp() {
+  try {
+    final res = _window.callMethod('isStandaloneApp'.toJS) as JSBoolean?;
+    return res?.toDart ?? false;
+  } catch (_) {
+    return false;
+  }
+}

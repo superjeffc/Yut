@@ -54,3 +54,5 @@ String getShareBaseUrl() {
 String getInitialQueryParam(String name) => "";
 
 void clearUrlQueryParams() {}
+
+bool isStandaloneWebApp() => true;

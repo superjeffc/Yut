@@ -282,6 +282,19 @@
       } catch (_) {}
     }
 
+    function isStandaloneApp() {
+      try {
+        if (document.referrer && document.referrer.indexOf('android-app://') === 0) return true;
+        if (window.matchMedia && (
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches ||
+          window.matchMedia('(display-mode: minimal-ui)').matches
+        )) return true;
+        if (window.navigator && window.navigator.standalone === true) return true;
+      } catch (_) {}
+      return false;
+    }
+
     function removeLoader() {
       var loader = document.getElementById('loading-indicator');
       if (loader) {
