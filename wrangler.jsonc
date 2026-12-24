@@ -1,0 +1,34 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "superjeffc-yut",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-24",
+  "assets": {
+    "directory": "./yut_flutter/build/web",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "yut-db",
+      "database_id": "67419573-1364-41e6-9627-88db325d8b40"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "YUT_GAME_ROOM",
+        "class_name": "YutGameRoom",
+        "script_name": "yut-multiplayer-do"
+      },
+      {
+        "name": "YUT_LOBBY",
+        "class_name": "YutLobby",
+        "script_name": "yut-multiplayer-do"
+      }
+    ]
+  }
+}

@@ -48,11 +48,11 @@ void openExternalUrl(String url) async {
 void reloadPage() {}
 
 String getWsUrl(String pathAndParams) {
-  return "wss://yut-game.pages.dev$pathAndParams";
+  return "wss://yut.superjeffc.com$pathAndParams";
 }
 
 String getApiBaseUrl() {
-  return "https://yut-game.pages.dev";
+  return "https://yut.superjeffc.com";
 }
 
 String getShareBaseUrl() {

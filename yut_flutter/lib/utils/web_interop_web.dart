@@ -70,15 +70,15 @@ String _locationProp(String key, String fallback) {
 String getWsUrl(String pathAndParams) {
   final protocol = _locationProp('protocol', 'https:');
   final wsProtocol = protocol == "https:" ? "wss:" : "ws:";
-  final host = _locationProp('host', 'yut-game.pages.dev');
+  final host = _locationProp('host', 'yut.superjeffc.com');
   return "$wsProtocol//$host$pathAndParams";
 }
 
 String getApiBaseUrl() {
-  final origin = _locationProp('origin', 'https://yut-game.pages.dev');
+  final origin = _locationProp('origin', 'https://yut.superjeffc.com');
   if (origin.startsWith("http://localhost") ||
       origin.startsWith("http://127.0.0.1")) {
-    return "https://yut-game.pages.dev";
+    return "https://yut.superjeffc.com";
   }
   return origin;
 }
