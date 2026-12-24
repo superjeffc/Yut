@@ -81,7 +81,7 @@ Your available movement options are displayed on screen.
 
 - **Client Application:** Flutter (Dart), Provider state management, HTML5/Canvas & Native graphics pipelines.
 - **Backend Services:** Cloudflare Workers, Cloudflare Pages Functions, Cloudflare Durable Objects (WebSocket state handling), Cloudflare D1 (Serverless SQLite).
-- **Continuous Integration & Delivery:** GitHub Actions (Automated web builds, Android AAB keystore signing, deployment workflows).
+- **Continuous Integration & Delivery:** Cloudflare Workers Builds (`scripts/build-web.sh` → `superjeffc-yut` + `yut-multiplayer-do`), plus GitHub Actions for Android `.aab` keystore releases.
 
 ---
 
