@@ -84,6 +84,7 @@ class Computer {
     AiDifficulty difficulty = AiDifficulty.normal,
     int targetScore = 4,
     int aiPlayerIndex = 1,
+    List<bool>? eliminatedPlayers,
   }) {
     final move = selectMoveDetailed(
       players,
@@ -91,6 +92,7 @@ class Computer {
       difficulty: difficulty,
       targetScore: targetScore,
       aiPlayerIndex: aiPlayerIndex,
+      eliminatedPlayers: eliminatedPlayers,
     );
     if (move == null) return [-2, -2];
     return [move.pieceIndex, move.destination];
@@ -102,9 +104,24 @@ class Computer {
     AiDifficulty difficulty = AiDifficulty.normal,
     int targetScore = 4,
     int aiPlayerIndex = 1,
+    List<bool>? eliminatedPlayers,
   }) {
-    final Player opponent = players[(aiPlayerIndex + 1) % 2];
+    if (players.isEmpty ||
+        aiPlayerIndex < 0 ||
+        aiPlayerIndex >= players.length) {
+      return null;
+    }
     final Player ai = players[aiPlayerIndex];
+    final List<Player> opponents = [];
+    for (int p = 0; p < players.length; p++) {
+      if (p == aiPlayerIndex) continue;
+      if (eliminatedPlayers != null &&
+          p < eliminatedPlayers.length &&
+          eliminatedPlayers[p]) {
+        continue;
+      }
+      opponents.add(players[p]);
+    }
 
     final List<ComputerMove> candidates = [];
     bool addedOffBoard = false;
@@ -167,7 +184,7 @@ class Computer {
       final score = _evaluateMove(
         candidate,
         ai: ai,
-        opponent: opponent,
+        opponents: opponents,
         difficulty: difficulty,
         targetScore: targetScore,
       );
@@ -185,7 +202,7 @@ class Computer {
   static double _evaluateMove(
     ComputerMove move, {
     required Player ai,
-    required Player opponent,
+    required List<Player> opponents,
     required AiDifficulty difficulty,
     required int targetScore,
   }) {
@@ -209,16 +226,23 @@ class Computer {
       return score;
     }
 
-    // 2. Capture opponent piece (grants bonus roll + resets enemy progress)
+    // 2. Capture any opponent piece (grants bonus roll + resets enemy progress)
     int capturedValue = 0;
-    for (int k = 0; k < 4; k++) {
-      if (opponent.pieces[k].location == dest) {
-        capturedValue += opponent.pieces[k].value;
+    int capturedOpponentScore = 0;
+    for (final opp in opponents) {
+      for (int k = 0; k < 4; k++) {
+        if (opp.pieces[k].location == dest) {
+          capturedValue += opp.pieces[k].value;
+          if (opp.score > capturedOpponentScore) {
+            capturedOpponentScore = opp.score;
+          }
+        }
       }
     }
     if (capturedValue > 0) {
       final enemyProgress = _tileProgress(dest);
-      score += 185.0 + capturedValue * 80.0 + enemyProgress * 3.5;
+      final leaderBonus = opponents.length > 1 ? capturedOpponentScore * 18.0 : 0.0;
+      score += 185.0 + capturedValue * 80.0 + enemyProgress * 3.5 + leaderBonus;
     }
 
     // 3. Stacking with own piece
@@ -269,39 +293,60 @@ class Computer {
       score += 12.0 * movingValue; // Push pieces close to home
     }
 
-    // 6. Hard AI: exact probability-weighted danger awareness!
+    // 6. Hard AI: exact probability-weighted danger awareness across all opponents!
+    final double multiOppDangerScale = opponents.length > 1 ? 0.78 : 1.0;
     if (difficulty == AiDifficulty.hard) {
       final double currentDanger = startLoc == -1
           ? 0.0
-          : _captureProbabilityAt(startLoc, opponent, targetScore);
+          : _captureProbabilityAgainstAll(startLoc, opponents, targetScore);
       final double destDanger =
-          _captureProbabilityAt(dest, opponent, targetScore);
+          _captureProbabilityAgainstAll(dest, opponents, targetScore);
 
       // Escaping high danger is valuable, especially for big stacks or far-along pieces
       final double pieceWorth =
           movingValue * (1.0 + progressBefore / 18.0);
-      score += currentDanger * 140.0 * pieceWorth;
+      score += currentDanger * 140.0 * pieceWorth * multiOppDangerScale;
 
       // Walking into danger is penalized (less if we just captured the threat at dest)
       final double destWorth =
           newStackValue * (1.0 + progressAfter / 18.0);
       final double adjustedDestDanger =
           capturedValue > 0 ? destDanger * 0.55 : destDanger;
-      score -= adjustedDestDanger * 165.0 * destWorth;
+      score -= adjustedDestDanger * 165.0 * destWorth * multiOppDangerScale;
 
-      // Bonus for sitting right behind an enemy piece (2-3 tiles back = high future capture odds)
-      score += _threatenBonus(dest, opponent) * 28.0;
+      // Bonus for sitting right behind enemy pieces (2-3 tiles back = high future capture odds)
+      double threaten = 0.0;
+      for (final opp in opponents) {
+        threaten += _threatenBonus(dest, opp);
+      }
+      final double threatenScale =
+          opponents.length > 1 ? 1.0 / (opponents.length * 0.65) : 1.0;
+      score += threaten * 28.0 * threatenScale;
     } else if (difficulty == AiDifficulty.normal) {
       // Mild danger avoidance in Normal
       final double destDanger =
-          _captureProbabilityAt(dest, opponent, targetScore);
-      score -= destDanger * 45.0 * newStackValue;
+          _captureProbabilityAgainstAll(dest, opponents, targetScore);
+      score -= destDanger * 45.0 * newStackValue * multiOppDangerScale;
     } else {
       // Easy adds gentle noise
       score += (_rand.nextDouble() - 0.5) * 40.0;
     }
 
     return score;
+  }
+
+  static double _captureProbabilityAgainstAll(
+    int tile,
+    List<Player> opponents,
+    int targetScore,
+  ) {
+    if (tile == -1 || tile == 32 || opponents.isEmpty) return 0.0;
+    double safeProb = 1.0;
+    for (final opp in opponents) {
+      final p = _captureProbabilityAt(tile, opp, targetScore);
+      safeProb *= (1.0 - p.clamp(0.0, 1.0));
+    }
+    return 1.0 - safeProb;
   }
 
   static double _captureProbabilityAt(

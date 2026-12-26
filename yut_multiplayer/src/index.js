@@ -7,6 +7,16 @@ const RECONNECT_GRACE_MS = 25000;
 const HEARTBEAT_INTERVAL_MS = 10000;
 const HEARTBEAT_STALE_MS = 22000;
 const EMOTE_COOLDOWN_MS = 1200;
+const FALLBACK_AVATARS = [
+  "Seal",
+  "Penguin",
+  "Rabbit",
+  "Bird",
+  "Cat",
+  "Otter",
+  "Shiba",
+  "Panda",
+];
 
 const ALLOWED_EMOTES = new Set([
   "nice_roll",
@@ -319,11 +329,13 @@ export class YutLobby extends DurableObject {
 }
 
 // ============================================================================
-// Stateful Game Room Object (Quick Match + Private Rooms + Reconnect + Timers)
+// Stateful Game Room Object (Quick Match + 2-4P Private Rooms + Reconnect + Timers)
 // ============================================================================
 export class YutGameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.maxPlayers = 2;
+    this.playerCount = 2;
     this.players = [null, null];
     this.isPrivate = false;
     this.roomCode = "";
@@ -331,18 +343,29 @@ export class YutGameRoom extends DurableObject {
     this.moveSeq = 0;
     this.firstPlayer = 0;
     this.timeouts = [0, 0];
+    this.remainingTurnMs = null;
     this.tickTimer = null;
     this.lastHeartbeatAt = Date.now();
-    this.gameState = this._createInitialGameState(0, 4);
+    this.gameState = this._createInitialGameState(0, 4, 2);
   }
 
-  _createInitialGameState(startingTurn = 0, targetScore = 4) {
+  _createInitialGameState(startingTurn = 0, targetScore = 4, playerCount = 2) {
+    const count = Math.max(2, Math.min(4, playerCount || 2));
+    const playerPieces = Array.from({ length: count }, () => [-1, -1, -1, -1]);
+    const playerValues = Array.from({ length: count }, () => [1, 1, 1, 1]);
+    const eliminatedPlayers = Array.from({ length: count }, () => false);
     return {
-      turn: startingTurn,
-      p1Pieces: [-1, -1, -1, -1],
-      p2Pieces: [-1, -1, -1, -1],
-      p1Values: [1, 1, 1, 1],
-      p2Values: [1, 1, 1, 1],
+      turn: startingTurn % count,
+      playerCount: count,
+      maxPlayers: Math.max(count, this.maxPlayers || count),
+      playerPieces,
+      playerValues,
+      eliminatedPlayers,
+      // Backward-compatible 2P mirrors
+      p1Pieces: [...playerPieces[0]],
+      p2Pieces: [...playerPieces[1]],
+      p1Values: [...playerValues[0]],
+      p2Values: [...playerValues[1]],
       rollsLeft: [],
       canRoll: true,
       isGameOver: false,
@@ -356,6 +379,150 @@ export class YutGameRoom extends DurableObject {
     };
   }
 
+  _syncLegacyMirrors() {
+    const pieces = this.gameState.playerPieces || [
+      [-1, -1, -1, -1],
+      [-1, -1, -1, -1],
+    ];
+    const values = this.gameState.playerValues || [
+      [1, 1, 1, 1],
+      [1, 1, 1, 1],
+    ];
+    this.gameState.p1Pieces = pieces[0] ? [...pieces[0]] : [-1, -1, -1, -1];
+    this.gameState.p2Pieces = pieces[1] ? [...pieces[1]] : [-1, -1, -1, -1];
+    this.gameState.p1Values = values[0] ? [...values[0]] : [1, 1, 1, 1];
+    this.gameState.p2Values = values[1] ? [...values[1]] : [1, 1, 1, 1];
+  }
+
+  _seatOfSocket(ws) {
+    return this.players.findIndex((p) => p && p.ws === ws);
+  }
+
+  _resolveDistinctAvatars(list) {
+    const used = new Set();
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p) continue;
+      let av = String(p.avatar || "").trim();
+      if (!av || used.has(av.toLowerCase())) {
+        av =
+          FALLBACK_AVATARS.find((cand) => !used.has(cand.toLowerCase())) ||
+          FALLBACK_AVATARS[i % FALLBACK_AVATARS.length];
+      }
+      p.avatar = av;
+      used.add(av.toLowerCase());
+    }
+  }
+
+  _getProfilesSnapshot() {
+    return this.players.map((p, i) => ({
+      seat: i,
+      name: p?.name || `Player ${i + 1}`,
+      avatar: p?.avatar || FALLBACK_AVATARS[i % FALLBACK_AVATARS.length],
+      connected: Boolean(p?.connected),
+      eliminated: Boolean(this.gameState.eliminatedPlayers?.[i]),
+    }));
+  }
+
+  _getLobbySeatsSnapshot() {
+    const list = [];
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (p) {
+        list.push({
+          seat: i,
+          name: p.name,
+          avatar: p.avatar,
+          connected: Boolean(p.connected),
+        });
+      }
+    }
+    return list;
+  }
+
+  _broadcastWaitingLobby() {
+    const snapshot = this._getLobbySeatsSnapshot();
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (p && p.connected && p.ws) {
+        safeSend(p.ws, {
+          type: "waiting_for_opponent",
+          assignedIndex: i,
+          roomCode: this.roomCode,
+          isPrivate: this.isPrivate,
+          targetScore: this.gameState.targetScore,
+          maxPlayers: this.maxPlayers,
+          hostSeat: 0,
+          players: snapshot,
+        });
+      }
+    }
+  }
+
+  _activeRemainingCount() {
+    let count = 0;
+    for (let i = 0; i < this.playerCount; i++) {
+      if (this.players[i] && !this.gameState.eliminatedPlayers?.[i]) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  _allActiveConnected() {
+    let active = 0;
+    for (let i = 0; i < this.playerCount; i++) {
+      if (this.gameState.eliminatedPlayers?.[i]) continue;
+      if (!this.players[i] || !this.players[i].connected) return false;
+      active++;
+    }
+    return active >= 2;
+  }
+
+  _nextActiveTurn(fromTurn) {
+    const count = Math.max(2, this.playerCount);
+    for (let step = 1; step <= count; step++) {
+      const cand = (fromTurn + step) % count;
+      if (this.players[cand] && !this.gameState.eliminatedPlayers?.[cand]) {
+        return cand;
+      }
+    }
+    return (fromTurn + 1) % count;
+  }
+
+  _startMatch() {
+    const activePlayers = this.players.filter((p) => p && p.connected);
+    if (activePlayers.length < 2) return false;
+
+    this._resolveDistinctAvatars(activePlayers);
+    this.players = activePlayers;
+    this.playerCount = this.players.length;
+    this.matchStarted = true;
+    this.firstPlayer = 0;
+    this.moveSeq = 0;
+    this.timeouts = Array(this.playerCount).fill(0);
+    this.remainingTurnMs = null;
+
+    const target = this.gameState.targetScore || 4;
+    this.gameState = this._createInitialGameState(0, target, this.playerCount);
+    this.gameState.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
+
+    const profiles = this._getProfilesSnapshot();
+    for (let i = 0; i < this.playerCount; i++) {
+      if (this.players[i]?.connected) {
+        safeSend(this.players[i].ws, {
+          type: "init",
+          assignedIndex: i,
+          maxPlayers: this.maxPlayers,
+          playerCount: this.playerCount,
+          players: profiles,
+          state: this.gameState,
+        });
+      }
+    }
+    return true;
+  }
+
   _ensureTickLoop() {
     if (this.tickTimer) return;
     this.lastHeartbeatAt = Date.now();
@@ -363,7 +530,7 @@ export class YutGameRoom extends DurableObject {
   }
 
   _stopTickLoopIfEmpty() {
-    const anySeat = this.players[0] !== null || this.players[1] !== null;
+    const anySeat = this.players.some((p) => p !== null);
     if (!anySeat && this.tickTimer) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -376,7 +543,7 @@ export class YutGameRoom extends DurableObject {
     // 1. Heartbeat pings every 10s
     if (now - this.lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
       this.lastHeartbeatAt = now;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < this.players.length; i++) {
         const p = this.players[i];
         if (p && p.connected) {
           if (now - p.lastSeen > HEARTBEAT_STALE_MS) {
@@ -393,8 +560,7 @@ export class YutGameRoom extends DurableObject {
     if (
       this.matchStarted &&
       !this.gameState.isGameOver &&
-      this.players[0]?.connected &&
-      this.players[1]?.connected &&
+      this._allActiveConnected() &&
       this.gameState.turnDeadline &&
       now >= this.gameState.turnDeadline
     ) {
@@ -402,18 +568,22 @@ export class YutGameRoom extends DurableObject {
       this.timeouts[timedOutIdx] = (this.timeouts[timedOutIdx] || 0) + 1;
 
       if (this.timeouts[timedOutIdx] >= 2) {
-        this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = -1;
-        this.gameState.endReason = "timeout";
-        this.gameState.turnDeadline = null;
-        this.broadcast({
-          type: "turn_timeout_forfeit",
-          playerIndex: timedOutIdx,
-          winnerIndex: -1,
-          state: this.gameState,
-        });
+        if (this.playerCount <= 2) {
+          this.gameState.isGameOver = true;
+          this.gameState.winnerIndex = -1;
+          this.gameState.endReason = "timeout";
+          this.gameState.turnDeadline = null;
+          this.broadcast({
+            type: "turn_timeout_forfeit",
+            playerIndex: timedOutIdx,
+            winnerIndex: -1,
+            state: this.gameState,
+          });
+        } else {
+          this._eliminatePlayer(timedOutIdx, "timeout", false, false);
+        }
       } else {
-        this.gameState.turn = (timedOutIdx + 1) % 2;
+        this.gameState.turn = this._nextActiveTurn(timedOutIdx);
         this.gameState.rollsLeft = [];
         this.gameState.canRoll = true;
         this.gameState.lastActionWasCapture = false;
@@ -422,6 +592,7 @@ export class YutGameRoom extends DurableObject {
         this.broadcast({
           type: "turn_timeout",
           playerIndex: timedOutIdx,
+          playerName: this.players[timedOutIdx]?.name || `Player ${timedOutIdx + 1}`,
           timeouts: this.timeouts[timedOutIdx],
           state: this.gameState,
         });
@@ -438,31 +609,127 @@ export class YutGameRoom extends DurableObject {
     }
   }
 
+  _eliminatePlayer(seatIndex, reason, intentional, detachSocket = true) {
+    const player = this.players[seatIndex];
+    if (!player) return;
+    this._clearGraceTimer(player);
+
+    if (detachSocket) {
+      player.connected = false;
+      player.ws = null;
+    }
+
+    if (!this.gameState.eliminatedPlayers) {
+      this.gameState.eliminatedPlayers = Array(this.playerCount).fill(false);
+    }
+    this.gameState.eliminatedPlayers[seatIndex] = true;
+    if (this.gameState.playerPieces && this.gameState.playerPieces[seatIndex]) {
+      this.gameState.playerPieces[seatIndex] = [-1, -1, -1, -1];
+      this.gameState.playerValues[seatIndex] = [1, 1, 1, 1];
+      this._syncLegacyMirrors();
+    }
+
+    const remaining = this._activeRemainingCount();
+    if (this.playerCount <= 2 || remaining <= 1) {
+      this.gameState.isGameOver = true;
+      this.gameState.winnerIndex = -1;
+      this.gameState.endReason = reason;
+      this.gameState.turnDeadline = null;
+      if (reason === "timeout") {
+        this.broadcast({
+          type: "turn_timeout_forfeit",
+          playerIndex: seatIndex,
+          winnerIndex: -1,
+          state: this.gameState,
+        });
+      } else {
+        this.broadcast({
+          type: "opponent_disconnected",
+          playerIndex: seatIndex,
+          playerName: player.name,
+          intentional,
+          endReason: reason,
+          state: this.gameState,
+        });
+      }
+      return;
+    }
+
+    // 3-4P match continues with remaining active players!
+    if (this.gameState.turn === seatIndex) {
+      this.gameState.turn = this._nextActiveTurn(seatIndex);
+      this.gameState.rollsLeft = [];
+      this.gameState.canRoll = true;
+      this.gameState.lastActionWasCapture = false;
+      this.gameState.lastMove = null;
+    }
+    this.gameState.turnDeadline = this._allActiveConnected()
+      ? Date.now() + TURN_TIMEOUT_MS
+      : null;
+
+    this.broadcast({
+      type: "player_eliminated",
+      playerIndex: seatIndex,
+      playerName: player.name,
+      reason,
+      state: this.gameState,
+    });
+  }
+
   _handlePlayerDisconnected(seatIndex, intentionalForfeit) {
     const player = this.players[seatIndex];
     if (!player) return;
 
-    // If intentional forfeit or game already over or opponent never joined yet
-    if (intentionalForfeit || this.gameState.isGameOver || !this.matchStarted) {
+    // Before match starts in waiting lobby -> vacate seat and promote host if needed
+    if (!this.matchStarted) {
       this._clearGraceTimer(player);
       this.players[seatIndex] = null;
+      // Compact waiting seats so seat 0 is always an active host if anyone remains
+      const remaining = this.players.filter((p) => p !== null);
+      this.players = Array.from(
+        { length: this.maxPlayers },
+        (_, i) => remaining[i] || null
+      );
+      if (remaining.length > 0) {
+        this._broadcastWaitingLobby();
+      }
+      this._stopTickLoopIfEmpty();
+      return;
+    }
 
-      if (!this.gameState.isGameOver && this.matchStarted) {
-        this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = -1;
-        this.gameState.endReason = "forfeit";
-        this.gameState.turnDeadline = null;
-        this.broadcast({
-          type: "opponent_disconnected",
-          playerIndex: seatIndex,
-          intentional: true,
-          endReason: "forfeit",
-        });
-      } else {
-        this.broadcast({
-          type: "opponent_left",
-          playerIndex: seatIndex,
-        });
+    // If game is already over -> mark disconnected & notify rematch listeners
+    if (this.gameState.isGameOver) {
+      this._clearGraceTimer(player);
+      player.connected = false;
+      player.ws = null;
+      player.rematchRequested = false;
+      this.broadcast({
+        type: "opponent_left",
+        playerIndex: seatIndex,
+        playerName: player.name,
+      });
+      // Clean up room if nobody is connected anymore
+      if (!this.players.some((p) => p && p.connected)) {
+        this.players = Array(this.maxPlayers).fill(null);
+      }
+      this._stopTickLoopIfEmpty();
+      return;
+    }
+
+    // Already eliminated player closing their tab -> just detach cleanly
+    if (this.gameState.eliminatedPlayers?.[seatIndex]) {
+      this._clearGraceTimer(player);
+      player.connected = false;
+      player.ws = null;
+      this._stopTickLoopIfEmpty();
+      return;
+    }
+
+    // Intentional forfeit mid-match
+    if (intentionalForfeit) {
+      this._eliminatePlayer(seatIndex, "forfeit", true, true);
+      if (this.playerCount <= 2) {
+        this.players[seatIndex] = null;
       }
       this._stopTickLoopIfEmpty();
       return;
@@ -474,14 +741,20 @@ export class YutGameRoom extends DurableObject {
     player.ws = null;
     player.disconnectedAt = Date.now();
     // Pause turn deadline while reconnecting so they aren't double-penalized
-    player.remainingTurnMs = this.gameState.turnDeadline
-      ? Math.max(5000, this.gameState.turnDeadline - Date.now())
-      : TURN_TIMEOUT_MS;
+    if (this.gameState.turnDeadline) {
+      this.remainingTurnMs = Math.max(
+        5000,
+        this.gameState.turnDeadline - Date.now()
+      );
+    } else if (!this.remainingTurnMs) {
+      this.remainingTurnMs = TURN_TIMEOUT_MS;
+    }
     this.gameState.turnDeadline = null;
 
     this.broadcast({
       type: "opponent_reconnecting",
       playerIndex: seatIndex,
+      playerName: player.name,
       graceSeconds: Math.round(RECONNECT_GRACE_MS / 1000),
     });
 
@@ -489,16 +762,10 @@ export class YutGameRoom extends DurableObject {
     player.graceTimer = setTimeout(() => {
       const current = this.players[seatIndex];
       if (current && !current.connected && !this.gameState.isGameOver) {
-        this.players[seatIndex] = null;
-        this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = -1;
-        this.gameState.endReason = "disconnect_timeout";
-        this.gameState.turnDeadline = null;
-        this.broadcast({
-          type: "opponent_disconnected",
-          playerIndex: seatIndex,
-          endReason: "disconnect_timeout",
-        });
+        this._eliminatePlayer(seatIndex, "disconnect_timeout", false, true);
+        if (this.playerCount <= 2) {
+          this.players[seatIndex] = null;
+        }
         this._stopTickLoopIfEmpty();
       }
     }, RECONNECT_GRACE_MS);
@@ -516,12 +783,13 @@ export class YutGameRoom extends DurableObject {
       request.headers.get("Upgrade") !== "websocket" &&
       url.searchParams.get("action") === "status"
     ) {
-      const occupied = (this.players[0] ? 1 : 0) + (this.players[1] ? 1 : 0);
+      const occupied = this.players.filter((p) => p !== null).length;
       return new Response(
         JSON.stringify({
           exists: occupied > 0,
           playerCount: occupied,
-          isFull: occupied >= 2,
+          maxPlayers: this.maxPlayers,
+          isFull: occupied >= this.maxPlayers || this.matchStarted,
           isPrivate: this.isPrivate,
           isGameOver: this.gameState.isGameOver,
           hostName: this.players[0]?.name || null,
@@ -552,6 +820,7 @@ export class YutGameRoom extends DurableObject {
     const name = sanitizeFirstName(url.searchParams.get("name"));
     const avatar = url.searchParams.get("avatar") || "Seal";
     const targetScoreParam = parseInt(url.searchParams.get("targetScore") || "4", 10);
+    const maxPlayersParam = parseInt(url.searchParams.get("maxPlayers") || "0", 10);
 
     server.accept();
 
@@ -568,12 +837,28 @@ export class YutGameRoom extends DurableObject {
     if (roomParam) this.roomCode = roomParam;
     if (mode === "private") this.isPrivate = true;
 
-    // Determine seat (supports reconnect by playerId AND auto-seating for private rooms)
+    // Configure room capacity when the first player creates/enters an empty room
+    const occupiedBefore = this.players.filter((p) => p !== null).length;
+    if (!this.matchStarted && occupiedBefore === 0) {
+      const cap =
+        maxPlayersParam >= 2 && maxPlayersParam <= 4 ? maxPlayersParam : 2;
+      this.maxPlayers = cap;
+      this.playerCount = cap;
+      this.players = Array(cap).fill(null);
+      this.timeouts = Array(cap).fill(0);
+      this.gameState = this._createInitialGameState(
+        0,
+        targetScoreParam === 3 ? 3 : 4,
+        cap
+      );
+    }
+
+    // Determine seat (supports reconnect by playerId AND auto-seating for 2-4P private rooms)
     let seat = -1;
     let isReconnect = false;
 
     if (playerId) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < this.players.length; i++) {
         if (this.players[i] && this.players[i].playerId === playerId) {
           seat = i;
           isReconnect = true;
@@ -583,12 +868,18 @@ export class YutGameRoom extends DurableObject {
     }
 
     if (seat === -1) {
+      if (this.matchStarted) {
+        safeSend(server, {
+          type: "room_full",
+          message: "This match has already started.",
+        });
+        server.close();
+        return new Response(null, { status: 101, webSocket: client });
+      }
+
       if (rawPlayerIndex === "auto") {
-        if (!this.players[0]) {
-          seat = 0;
-        } else if (!this.players[1]) {
-          seat = 1;
-        } else {
+        seat = this.players.findIndex((p) => p === null);
+        if (seat === -1) {
           safeSend(server, {
             type: "room_full",
             message: "This room is already full.",
@@ -598,9 +889,25 @@ export class YutGameRoom extends DurableObject {
         }
       } else {
         const parsed = parseInt(rawPlayerIndex, 10);
-        seat = parsed === 1 ? 1 : 0;
-        if (this.players[seat] && this.players[seat].playerId === playerId) {
+        const preferred =
+          !Number.isNaN(parsed) && parsed >= 0 && parsed < this.maxPlayers
+            ? parsed
+            : 0;
+        if (this.players[preferred] && this.players[preferred].playerId === playerId) {
+          seat = preferred;
           isReconnect = true;
+        } else if (!this.players[preferred]) {
+          seat = preferred;
+        } else {
+          seat = this.players.findIndex((p) => p === null);
+          if (seat === -1) {
+            safeSend(server, {
+              type: "room_full",
+              message: "This room is already full.",
+            });
+            server.close();
+            return new Response(null, { status: 101, webSocket: client });
+          }
         }
       }
     }
@@ -620,9 +927,14 @@ export class YutGameRoom extends DurableObject {
       existing.connected = true;
       existing.disconnectedAt = null;
       existing.lastSeen = Date.now();
-      if (existing.remainingTurnMs && !this.gameState.isGameOver && this.matchStarted) {
-        this.gameState.turnDeadline = Date.now() + existing.remainingTurnMs;
-        existing.remainingTurnMs = null;
+      if (
+        this.matchStarted &&
+        !this.gameState.isGameOver &&
+        this._allActiveConnected()
+      ) {
+        const resumeMs = this.remainingTurnMs || TURN_TIMEOUT_MS;
+        this.gameState.turnDeadline = Date.now() + resumeMs;
+        this.remainingTurnMs = null;
       }
     } else {
       this.players[seat] = {
@@ -642,74 +954,57 @@ export class YutGameRoom extends DurableObject {
     this._ensureTickLoop();
 
     // Send appropriate handshake
-    if (this.players[0] && this.players[1]) {
-      if (!this.matchStarted) {
-        this.matchStarted = true;
-        this.gameState.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
-      }
-
-      const profiles = [
-        { name: this.players[0].name, avatar: this.players[0].avatar },
-        { name: this.players[1].name, avatar: this.players[1].avatar },
-      ];
-
-      if (isReconnect) {
-        safeSend(server, {
-          type: "init",
-          assignedIndex: seat,
-          isReconnect: true,
-          players: profiles,
-          state: this.gameState,
-        });
-        const otherSeat = (seat + 1) % 2;
-        if (this.players[otherSeat]?.connected) {
-          safeSend(this.players[otherSeat].ws, {
+    if (this.matchStarted) {
+      const profiles = this._getProfilesSnapshot();
+      safeSend(server, {
+        type: "init",
+        assignedIndex: seat,
+        isReconnect: true,
+        maxPlayers: this.maxPlayers,
+        playerCount: this.playerCount,
+        players: profiles,
+        state: this.gameState,
+      });
+      for (let i = 0; i < this.playerCount; i++) {
+        if (i !== seat && this.players[i]?.connected) {
+          safeSend(this.players[i].ws, {
             type: "opponent_reconnected",
             playerIndex: seat,
+            playerName: this.players[seat]?.name || `Player ${seat + 1}`,
             state: this.gameState,
           });
         }
-      } else {
-        for (let i = 0; i < 2; i++) {
-          if (this.players[i]?.connected) {
-            safeSend(this.players[i].ws, {
-              type: "init",
-              assignedIndex: i,
-              players: profiles,
-              state: this.gameState,
-            });
-          }
-        }
       }
     } else {
-      safeSend(server, {
-        type: "waiting_for_opponent",
-        assignedIndex: seat,
-        roomCode: this.roomCode,
-        isPrivate: this.isPrivate,
-        targetScore: this.gameState.targetScore,
-      });
+      const connectedCount = this.players.filter((p) => p && p.connected).length;
+      if (connectedCount >= this.maxPlayers) {
+        this._startMatch();
+      } else {
+        this._broadcastWaitingLobby();
+      }
     }
 
     server.addEventListener("message", (msg) => {
       try {
         const action = JSON.parse(msg.data);
-        if (this.players[seat]) {
-          this.players[seat].lastSeen = Date.now();
+        const currentSeat = this._seatOfSocket(server);
+        if (currentSeat === -1) return;
+        if (this.players[currentSeat]) {
+          this.players[currentSeat].lastSeen = Date.now();
         }
         if (action.type === "pong") return;
         if (action.type === "ping") {
           safeSend(server, { type: "pong" });
           return;
         }
-        this.handleGameAction(seat, action);
+        this.handleGameAction(currentSeat, action);
       } catch (_) {}
     });
 
     server.addEventListener("close", () => {
-      // Only trigger disconnect if this socket is still the active socket for this seat
-      if (this.players[seat] && this.players[seat].ws === server) {
-        this._handlePlayerDisconnected(seat, false);
+      const currentSeat = this._seatOfSocket(server);
+      if (currentSeat !== -1 && this.players[currentSeat]?.ws === server) {
+        this._handlePlayerDisconnected(currentSeat, false);
       }
     });
 
@@ -720,6 +1015,16 @@ export class YutGameRoom extends DurableObject {
   }
 
   handleGameAction(playerIndex, action) {
+    if (action.type === "START_MATCH") {
+      if (!this.matchStarted && playerIndex === 0) {
+        const connectedCount = this.players.filter((p) => p && p.connected).length;
+        if (connectedCount >= 2) {
+          this._startMatch();
+        }
+      }
+      return;
+    }
+
     if (action.type === "FORFEIT") {
       this._handlePlayerDisconnected(playerIndex, true);
       return;
@@ -742,38 +1047,72 @@ export class YutGameRoom extends DurableObject {
     if (action.type === "REMATCH_REQUEST") {
       if (!this.gameState.isGameOver) return;
       const p = this.players[playerIndex];
-      if (!p) return;
+      if (!p || !p.connected) return;
       p.rematchRequested = true;
 
-      if (
-        this.players[0]?.connected &&
-        this.players[1]?.connected &&
-        this.players[0].rematchRequested &&
-        this.players[1].rematchRequested
-      ) {
-        this.firstPlayer = (this.firstPlayer + 1) % 2;
-        const target = this.gameState.targetScore || 4;
-        this.gameState = this._createInitialGameState(this.firstPlayer, target);
-        this.gameState.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
-        this.timeouts = [0, 0];
-        this.moveSeq = 0;
-        this.players[0].rematchRequested = false;
-        this.players[1].rematchRequested = false;
+      const connectedEntries = [];
+      const readySeats = [];
+      for (let i = 0; i < this.players.length; i++) {
+        const seatPlayer = this.players[i];
+        if (seatPlayer && seatPlayer.connected) {
+          connectedEntries.push(seatPlayer);
+          if (seatPlayer.rematchRequested) {
+            readySeats.push(i);
+          }
+        }
+      }
 
-        this.broadcast({
-          type: "rematch_started",
-          state: this.gameState,
-        });
+      if (
+        connectedEntries.length >= 2 &&
+        readySeats.length === connectedEntries.length
+      ) {
+        this.players = connectedEntries;
+        this.playerCount = this.players.length;
+        this._resolveDistinctAvatars(this.players);
+        this.firstPlayer = (this.firstPlayer + 1) % this.playerCount;
+        const target = this.gameState.targetScore || 4;
+        this.gameState = this._createInitialGameState(
+          this.firstPlayer,
+          target,
+          this.playerCount
+        );
+        this.gameState.turnDeadline = Date.now() + TURN_TIMEOUT_MS;
+        this.timeouts = Array(this.playerCount).fill(0);
+        this.remainingTurnMs = null;
+        this.moveSeq = 0;
+        for (const sp of this.players) {
+          sp.rematchRequested = false;
+        }
+
+        const profiles = this._getProfilesSnapshot();
+        for (let i = 0; i < this.playerCount; i++) {
+          if (this.players[i]?.connected) {
+            safeSend(this.players[i].ws, {
+              type: "rematch_started",
+              assignedIndex: i,
+              maxPlayers: this.maxPlayers,
+              playerCount: this.playerCount,
+              players: profiles,
+              state: this.gameState,
+            });
+          }
+        }
       } else {
         this.broadcast({
           type: "rematch_requested",
           playerIndex,
+          readySeats,
+          neededCount: connectedEntries.length,
         });
       }
       return;
     }
 
     if (action.type === "REMATCH_DECLINE") {
+      const p = this.players[playerIndex];
+      if (p) {
+        p.rematchRequested = false;
+      }
       this.broadcast({
         type: "rematch_declined",
         playerIndex,
@@ -781,7 +1120,8 @@ export class YutGameRoom extends DurableObject {
       return;
     }
 
-    if (this.gameState.isGameOver) return;
+    if (!this.matchStarted || this.gameState.isGameOver) return;
+    if (this.gameState.eliminatedPlayers?.[playerIndex]) return;
 
     if (action.type === "ROLL_RESULT") {
       if (this.gameState.turn !== playerIndex || !this.gameState.canRoll) return;
@@ -806,14 +1146,37 @@ export class YutGameRoom extends DurableObject {
     } else if (action.type === "MOVE") {
       if (this.gameState.turn !== playerIndex) return;
 
-      this.gameState.p1Pieces = action.p1Pieces;
-      this.gameState.p2Pieces = action.p2Pieces;
-      this.gameState.p1Values = action.p1Values || [1, 1, 1, 1];
-      this.gameState.p2Values = action.p2Values || [1, 1, 1, 1];
+      if (
+        Array.isArray(action.playerPieces) &&
+        action.playerPieces.length >= this.playerCount
+      ) {
+        this.gameState.playerPieces = action.playerPieces
+          .slice(0, this.playerCount)
+          .map((arr) => (Array.isArray(arr) ? arr.slice(0, 4) : [-1, -1, -1, -1]));
+        this.gameState.playerValues = Array.isArray(action.playerValues)
+          ? action.playerValues
+              .slice(0, this.playerCount)
+              .map((arr) => (Array.isArray(arr) ? arr.slice(0, 4) : [1, 1, 1, 1]))
+          : Array.from({ length: this.playerCount }, () => [1, 1, 1, 1]);
+      } else {
+        this.gameState.playerPieces[0] = action.p1Pieces || [-1, -1, -1, -1];
+        this.gameState.playerPieces[1] = action.p2Pieces || [-1, -1, -1, -1];
+        this.gameState.playerValues[0] = action.p1Values || [1, 1, 1, 1];
+        this.gameState.playerValues[1] = action.p2Values || [1, 1, 1, 1];
+      }
+      // Keep eliminated seats cleared off the board
+      for (let p = 0; p < this.playerCount; p++) {
+        if (this.gameState.eliminatedPlayers?.[p]) {
+          this.gameState.playerPieces[p] = [-1, -1, -1, -1];
+          this.gameState.playerValues[p] = [1, 1, 1, 1];
+        }
+      }
+      this._syncLegacyMirrors();
+
       this.gameState.lastActionWasCapture = !!action.isCapture;
       this.timeouts[playerIndex] = 0;
 
-      // Record exact lastMove metadata so opponent client animates the true path
+      // Record exact lastMove metadata so other clients animate the true path
       this.moveSeq += 1;
       this.gameState.lastMove = {
         seq: this.moveSeq,
@@ -832,10 +1195,21 @@ export class YutGameRoom extends DurableObject {
       }
 
       const previousTurn = this.gameState.turn;
-      this.gameState.turn = action.nextTurn;
+      let nextTurn =
+        typeof action.nextTurn === "number"
+          ? action.nextTurn
+          : this._nextActiveTurn(previousTurn);
+      if (
+        nextTurn < 0 ||
+        nextTurn >= this.playerCount ||
+        this.gameState.eliminatedPlayers?.[nextTurn]
+      ) {
+        nextTurn = this._nextActiveTurn(previousTurn);
+      }
+      this.gameState.turn = nextTurn;
 
       if (
-        action.nextTurn !== previousTurn ||
+        nextTurn !== previousTurn ||
         action.isCapture ||
         this.gameState.rollsLeft.length === 0
       ) {
@@ -843,25 +1217,26 @@ export class YutGameRoom extends DurableObject {
       }
 
       const targetScore = this.gameState.targetScore || 4;
-      let p1Score = 0;
-      let p2Score = 0;
-      for (let i = 0; i < 4; i++) {
-        if (this.gameState.p1Pieces[i] === 32) {
-          p1Score += this.gameState.p1Values ? this.gameState.p1Values[i] : 1;
+      let completedWinner = -1;
+      for (let p = 0; p < this.playerCount; p++) {
+        if (this.gameState.eliminatedPlayers?.[p]) continue;
+        let score = 0;
+        const pPieces = this.gameState.playerPieces[p] || [];
+        const pValues = this.gameState.playerValues[p] || [];
+        for (let i = 0; i < 4; i++) {
+          if (pPieces[i] === 32) {
+            score += pValues[i] ? Number(pValues[i]) : 1;
+          }
         }
-        if (this.gameState.p2Pieces[i] === 32) {
-          p2Score += this.gameState.p2Values ? this.gameState.p2Values[i] : 1;
+        if (score >= targetScore) {
+          completedWinner = p;
+          break;
         }
       }
 
-      if (p1Score >= targetScore) {
+      if (completedWinner !== -1) {
         this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = 0;
-        this.gameState.endReason = "completed";
-        this.gameState.turnDeadline = null;
-      } else if (p2Score >= targetScore) {
-        this.gameState.isGameOver = true;
-        this.gameState.winnerIndex = 1;
+        this.gameState.winnerIndex = completedWinner;
         this.gameState.endReason = "completed";
         this.gameState.turnDeadline = null;
       } else {

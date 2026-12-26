@@ -4,7 +4,8 @@ class Board {
   static const int maxRolls = 5;
   List<int> rollArray = List.filled(maxRolls, 0);
   int rollIndex = 0;
-  int playerTurn = 0; // 0 = Player 1, 1 = Player 2
+  int playerTurn = 0; // 0..(playerCount - 1)
+  int playerCount = 2;
 
   static final Set<int> specialTiles = {
     0, 1, 5, 10, 15, 20, 21, 22, 23, 24, 25, 26, 27
@@ -51,7 +52,10 @@ class Board {
     return rollArray.where((r) => r != 0 && r != -1).length;
   }
 
-  void reset() {
+  void reset({int? playerCount}) {
+    if (playerCount != null) {
+      this.playerCount = playerCount.clamp(2, 4);
+    }
     playerTurn = 0;
     rollIndex = 0;
     resetRollArray();
@@ -62,8 +66,17 @@ class Board {
     rollArray.fillRange(0, maxRolls, 0);
   }
 
-  void endTurn() {
-    playerTurn = (playerTurn + 1) % 2;
+  void endTurn({List<bool>? eliminated}) {
+    final int count = playerCount < 2 ? 2 : playerCount;
+    for (int step = 1; step <= count; step++) {
+      final int candidate = (playerTurn + step) % count;
+      if (eliminated == null ||
+          candidate >= eliminated.length ||
+          !eliminated[candidate]) {
+        playerTurn = candidate;
+        break;
+      }
+    }
     resetRollArray();
   }
 

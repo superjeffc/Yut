@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'board.dart';
 import 'piece.dart';
@@ -102,10 +103,8 @@ class _GameSnapshot {
   final int turn;
   final List<int> rollArray;
   final int rollIndex;
-  final List<int> p1Locs;
-  final List<int> p1Vals;
-  final List<int> p2Locs;
-  final List<int> p2Vals;
+  final List<List<int>> playerLocs;
+  final List<List<int>> playerVals;
   final String statusText;
   final String tipsText;
 
@@ -113,23 +112,62 @@ class _GameSnapshot {
     required this.turn,
     required this.rollArray,
     required this.rollIndex,
-    required this.p1Locs,
-    required this.p1Vals,
-    required this.p2Locs,
-    required this.p2Vals,
+    required this.playerLocs,
+    required this.playerVals,
     required this.statusText,
     required this.tipsText,
   });
 }
 
 class GameController extends ChangeNotifier {
+  static const List<String> fallbackAvatars = [
+    "Seal",
+    "Penguin",
+    "Rabbit",
+    "Bird",
+    "Cat",
+    "Otter",
+    "Shiba",
+    "Panda",
+  ];
+
+  static List<String> resolveDistinctAvatars(
+    List<String> requested,
+    int count,
+  ) {
+    final int targetCount = count.clamp(2, 4);
+    final shop = Shop.instance;
+    final List<String> result = [];
+    final Set<String> usedLower = {};
+
+    for (int i = 0; i < targetCount; i++) {
+      String candidate =
+          i < requested.length ? requested[i].trim() : "";
+      if (candidate.isEmpty ||
+          !shop.assetPrefixes.containsKey(candidate) ||
+          usedLower.contains(candidate.toLowerCase())) {
+        candidate = fallbackAvatars.firstWhere(
+          (a) => !usedLower.contains(a.toLowerCase()),
+          orElse: () => fallbackAvatars[i % fallbackAvatars.length],
+        );
+      }
+      result.add(candidate);
+      usedLower.add(candidate.toLowerCase());
+    }
+    return result;
+  }
+
+  int playerCount = 2;
+  int maxPlayers = 2;
   late List<Player> players;
   late Board board;
 
-  int turn = 0; // 0 = Player 1, 1 = Player 2 / Computer
-  int get oppTurn => (turn + 1) % 2;
+  int turn = 0; // 0..(playerCount - 1)
+  int get oppTurn => (turn + 1) % max(2, playerCount);
 
   bool isComputerPlaying = true;
+  List<bool> isBotPlayer = [false, true];
+  List<bool> eliminatedPlayers = [false, false];
   AiDifficulty aiDifficulty = AiDifficulty.normal;
   int targetScore = 4; // 4 (Standard) or 3 (Blitz)
   bool isFastMode = false;
@@ -156,15 +194,89 @@ class GameController extends ChangeNotifier {
   Set<int> highlightedTiles = {};
   Map<int, MovePreviewInfo> movePreviews = {};
 
-  static const String appVersion = "4.9.0";
+  static const String appVersion = "4.10.0";
 
   String statusText = "Player 1's Turn";
   String tipsText = "Roll the sticks!";
 
-  String p1Name = "Player 1";
-  String p2Name = "Player 2";
-  String? customP1Name;
-  String? customP2Name;
+  List<String> playerNames = ["Player 1", "Player 2"];
+  List<String?> _customPlayerNames = [null, null];
+  List<String> _matchAvatars = [];
+
+  String get p1Name => playerNames.isNotEmpty ? playerNames[0] : "Player 1";
+  set p1Name(String value) {
+    _ensurePlayerSlots(max(2, playerCount));
+    playerNames[0] = value;
+  }
+
+  String get p2Name => playerNames.length > 1 ? playerNames[1] : "Player 2";
+  set p2Name(String value) {
+    _ensurePlayerSlots(max(2, playerCount));
+    playerNames[1] = value;
+  }
+
+  String? get customP1Name =>
+      _customPlayerNames.isNotEmpty ? _customPlayerNames[0] : null;
+  set customP1Name(String? value) {
+    _ensurePlayerSlots(max(2, playerCount));
+    _customPlayerNames[0] = value;
+  }
+
+  String? get customP2Name =>
+      _customPlayerNames.length > 1 ? _customPlayerNames[1] : null;
+  set customP2Name(String? value) {
+    _ensurePlayerSlots(max(2, playerCount));
+    _customPlayerNames[1] = value;
+  }
+
+  String getPlayerName(int index) {
+    if (index >= 0 && index < playerNames.length) {
+      return playerNames[index];
+    }
+    return "Player ${index + 1}";
+  }
+
+  String getPlayerAvatar(int index) {
+    if (index >= 0 &&
+        index < _matchAvatars.length &&
+        _matchAvatars[index].isNotEmpty) {
+      return _matchAvatars[index];
+    }
+    final selected = Shop.instance.getSelectedAnimals();
+    final resolved = resolveDistinctAvatars(selected, max(playerCount, index + 1));
+    return resolved[index.clamp(0, resolved.length - 1)];
+  }
+
+  List<String> getActiveAvatars() {
+    return List.generate(playerCount, (i) => getPlayerAvatar(i));
+  }
+
+  void setMatchAvatars(List<String> avatars) {
+    _matchAvatars = resolveDistinctAvatars(avatars, playerCount);
+    notifyListeners();
+  }
+
+  bool isSeatBot(int index) =>
+      !isMultiplayer &&
+      !isAsyncMatch &&
+      index >= 0 &&
+      index < isBotPlayer.length &&
+      isBotPlayer[index];
+
+  bool get isCurrentTurnBot => isSeatBot(turn);
+
+  bool get isSingleHumanVsAi =>
+      !isMultiplayer &&
+      !isAsyncMatch &&
+      playerCount >= 2 &&
+      isBotPlayer.length >= playerCount &&
+      !isBotPlayer[0] &&
+      isBotPlayer.sublist(1, playerCount).every((b) => b);
+
+  bool isPlayerEliminated(int index) =>
+      index >= 0 &&
+      index < eliminatedPlayers.length &&
+      eliminatedPlayers[index];
 
   bool soundOn = true;
 
@@ -173,23 +285,48 @@ class GameController extends ChangeNotifier {
   bool isPrivateRoom = false;
   bool waitingForOpponent = false;
   int myPlayerIndex = 0;
+  int hostSeat = 0;
   String? multiplayerRoomId;
   Function(Map<String, dynamic>)? onSendMultiplayerAction;
+  List<Map<String, dynamic>> waitingRoomPlayers = [];
+
+  bool get canStartWaitingRoom =>
+      isMultiplayer &&
+      isPrivateRoom &&
+      waitingForOpponent &&
+      myPlayerIndex == hostSeat &&
+      waitingRoomPlayers.length >= 2;
 
   DateTime? turnDeadline;
   int turnDurationSec = 40;
   bool opponentReconnecting = false;
   int reconnectSecondsLeft = 0;
+  String? reconnectingPlayerName;
   bool myRematchRequested = false;
   bool opponentRematchRequested = false;
   bool opponentDeclinedRematch = false;
+  Set<int> rematchRequestedSeats = {};
+  int rematchNeededCount = 2;
   int _lastAnimatedMoveSeq = 0;
 
-  // Quick emotes
-  String? p1Emote;
-  String? p2Emote;
-  Timer? _p1EmoteTimer;
-  Timer? _p2EmoteTimer;
+  // Quick emotes (per seat 0..3)
+  List<String?> playerEmotes = [null, null];
+  List<Timer?> _emoteTimers = [null, null];
+
+  String? get p1Emote => playerEmotes.isNotEmpty ? playerEmotes[0] : null;
+  set p1Emote(String? v) {
+    _ensurePlayerSlots(max(2, playerCount));
+    playerEmotes[0] = v;
+  }
+
+  String? get p2Emote => playerEmotes.length > 1 ? playerEmotes[1] : null;
+  set p2Emote(String? v) {
+    _ensurePlayerSlots(max(2, playerCount));
+    playerEmotes[1] = v;
+  }
+
+  String? getPlayerEmote(int index) =>
+      (index >= 0 && index < playerEmotes.length) ? playerEmotes[index] : null;
 
   // Async correspondence match fields
   bool isAsyncMatch = false;
@@ -202,7 +339,7 @@ class GameController extends ChangeNotifier {
       onSubmitAsyncTurn;
   final List<String> _asyncTurnEvents = [];
 
-  // Undo history for local 2P
+  // Undo history for local Pass & Play (all-human)
   final List<_GameSnapshot> _undoStack = [];
   bool get canUndo =>
       allowUndo &&
@@ -229,16 +366,121 @@ class GameController extends ChangeNotifier {
     if (!isMultiplayer && !isAsyncMatch) return false;
     if (endedWithoutCompletion) return false;
     if (isAsyncMatch && !asyncHasOpponent) return false;
-    return players[0].hasWon(targetScore: targetScore) ||
-        players[1].hasWon(targetScore: targetScore);
+    return players.any((p) => p.hasWon(targetScore: targetScore));
   }
 
   GameController({required this.isComputerPlaying}) {
     board = Board();
     players = [Player(), Player()];
+    isBotPlayer = [false, isComputerPlaying];
+    eliminatedPlayers = [false, false];
     isFastMode = Shop.instance.isFastMode();
     aiDifficulty = Shop.instance.getPreferredAiDifficulty();
     resetGame();
+  }
+
+  void _ensurePlayerSlots(int count) {
+    final int target = count.clamp(2, 4);
+    playerCount = target;
+    board.playerCount = target;
+
+    while (players.length < target) {
+      players.add(Player());
+    }
+    if (players.length > target) {
+      players = players.sublist(0, target);
+    }
+
+    while (playerNames.length < target) {
+      playerNames.add("Player ${playerNames.length + 1}");
+    }
+    if (playerNames.length > target) {
+      playerNames = playerNames.sublist(0, target);
+    }
+
+    while (_customPlayerNames.length < target) {
+      _customPlayerNames.add(null);
+    }
+    if (_customPlayerNames.length > target) {
+      _customPlayerNames = _customPlayerNames.sublist(0, target);
+    }
+
+    while (isBotPlayer.length < target) {
+      isBotPlayer.add(false);
+    }
+    if (isBotPlayer.length > target) {
+      isBotPlayer = isBotPlayer.sublist(0, target);
+    }
+
+    while (eliminatedPlayers.length < target) {
+      eliminatedPlayers.add(false);
+    }
+    if (eliminatedPlayers.length > target) {
+      eliminatedPlayers = eliminatedPlayers.sublist(0, target);
+    }
+
+    while (playerEmotes.length < target) {
+      playerEmotes.add(null);
+    }
+    if (playerEmotes.length > target) {
+      playerEmotes = playerEmotes.sublist(0, target);
+    }
+
+    while (_emoteTimers.length < target) {
+      _emoteTimers.add(null);
+    }
+    if (_emoteTimers.length > target) {
+      for (int i = target; i < _emoteTimers.length; i++) {
+        _emoteTimers[i]?.cancel();
+      }
+      _emoteTimers = _emoteTimers.sublist(0, target);
+    }
+  }
+
+  int _peekNextActiveTurn(int fromTurn) {
+    final int count = max(2, playerCount);
+    for (int step = 1; step <= count; step++) {
+      final int cand = (fromTurn + step) % count;
+      if (!isPlayerEliminated(cand)) {
+        return cand;
+      }
+    }
+    return (fromTurn + 1) % count;
+  }
+
+  Map<String, dynamic> _buildMultiplayerMovePayload({
+    required int pieceIdx,
+    required int fromLoc,
+    required int toLoc,
+    required String rollUsed,
+    required int nextTurn,
+    bool isCapture = false,
+    bool isStack = false,
+    bool? isGameOverOverride,
+  }) {
+    final allPieces = players
+        .map((pl) => pl.pieces.map((p) => p.location).toList())
+        .toList();
+    final allValues = players
+        .map((pl) => pl.pieces.map((p) => p.value).toList())
+        .toList();
+    return {
+      "type": "MOVE",
+      "pieceIdx": pieceIdx,
+      "fromLoc": fromLoc,
+      "toLoc": toLoc,
+      "playerPieces": allPieces,
+      "playerValues": allValues,
+      "p1Pieces": allPieces[0],
+      "p2Pieces": allPieces.length > 1 ? allPieces[1] : [-1, -1, -1, -1],
+      "p1Values": allValues[0],
+      "p2Values": allValues.length > 1 ? allValues[1] : [1, 1, 1, 1],
+      "rollUsed": rollUsed,
+      "nextTurn": nextTurn,
+      "isCapture": isCapture,
+      "isStack": isStack,
+      if (isGameOverOverride != null) "isGameOver": isGameOverOverride,
+    };
   }
 
   int _scaledMs(int baseMs) =>
@@ -377,6 +619,7 @@ class GameController extends ChangeNotifier {
   void resetGame({int startingTurn = 0}) {
     _sessionToken++;
     _cancelActiveMoveAnimation();
+    _ensurePlayerSlots(playerCount);
     isGameOver = false;
     endedWithoutCompletion = false;
     winnerIndex = null;
@@ -385,7 +628,7 @@ class GameController extends ChangeNotifier {
     isRollInProgress = false;
     showLandedSticks = false;
     isMoveInProgress = false;
-    turn = startingTurn;
+    turn = startingTurn.clamp(0, playerCount - 1);
     selectedPieceIndex = null;
     selectedRollSlotIndex = null;
     animatingPieceIndex = null;
@@ -399,63 +642,142 @@ class GameController extends ChangeNotifier {
     myRematchRequested = false;
     opponentRematchRequested = false;
     opponentDeclinedRematch = false;
+    rematchRequestedSeats.clear();
+    rematchNeededCount = playerCount;
     opponentReconnecting = false;
     reconnectSecondsLeft = 0;
+    reconnectingPlayerName = null;
     _lastAnimatedMoveSeq = 0;
     turnDeadline = null;
 
-    board.reset();
-    board.playerTurn = startingTurn;
-    players[0].reset();
-    players[1].reset();
+    board.reset(playerCount: playerCount);
+    board.playerTurn = turn;
+    for (int i = 0; i < playerCount; i++) {
+      players[i].reset();
+      eliminatedPlayers[i] = false;
+      playerEmotes[i] = null;
+      _emoteTimers[i]?.cancel();
+      _emoteTimers[i] = null;
+    }
 
     if (!isMultiplayer && !isAsyncMatch) {
-      if (isComputerPlaying) {
-        p1Name = customP1Name?.trim().isNotEmpty == true
-            ? customP1Name!.trim()
-            : "Player 1";
-        p2Name = "Computer (${aiDifficulty.label})";
-      } else {
-        p1Name = customP1Name?.trim().isNotEmpty == true
-            ? customP1Name!.trim()
-            : "Player 1";
-        p2Name = customP2Name?.trim().isNotEmpty == true
-            ? customP2Name!.trim()
-            : "Player 2";
+      for (int i = 0; i < playerCount; i++) {
+        final custom = _customPlayerNames[i]?.trim();
+        if (custom != null && custom.isNotEmpty) {
+          playerNames[i] = custom;
+        } else if (isBotPlayer[i]) {
+          playerNames[i] = playerCount == 2
+              ? "Computer (${aiDifficulty.label})"
+              : "Bot $i (${aiDifficulty.label})";
+        } else {
+          playerNames[i] = "Player ${i + 1}";
+        }
       }
     }
 
     if (isMultiplayer && waitingForOpponent) {
-      statusText = "Waiting for opponent...";
+      statusText = maxPlayers > 2
+          ? "Waiting for friends (${max(1, waitingRoomPlayers.length)}/$maxPlayers)..."
+          : "Waiting for opponent...";
       tipsText = "Share your room code to start!";
     } else if (isMultiplayer || isAsyncMatch) {
-      statusText = turn == myPlayerIndex ? "Your Turn" : "Opponent's Turn";
+      statusText = turn == myPlayerIndex
+          ? "Your Turn"
+          : (playerCount > 2 ? "${getPlayerName(turn)}'s Turn" : "Opponent's Turn");
       tipsText = turn == myPlayerIndex
           ? "Roll the sticks!"
-          : "Waiting for opponent...";
+          : (playerCount > 2
+              ? "Waiting for ${getPlayerName(turn)}..."
+              : "Waiting for opponent...");
     } else {
-      statusText = turn == 0 ? "$p1Name's Turn" : "$p2Name's Turn";
+      statusText = "${getPlayerName(turn)}'s Turn";
       tipsText = "Roll the sticks!";
     }
     notifyListeners();
+
+    if (isCurrentTurnBot && !isGameOver) {
+      final int token = _sessionToken;
+      Future.delayed(Duration(milliseconds: _scaledMs(650)), () {
+        if (token != _sessionToken || isGameOver) return;
+        rollSticks();
+      });
+    }
   }
 
   void configureOfflineSinglePlayer({
     required AiDifficulty difficulty,
     required int targetPieces,
     String? playerName,
+    int playerCount = 2,
+    List<String>? avatars,
   }) {
+    final int count = playerCount.clamp(2, 4);
     isMultiplayer = false;
     isPrivateRoom = false;
     waitingForOpponent = false;
+    waitingRoomPlayers = [];
     isAsyncMatch = false;
     asyncHasOpponent = false;
     asyncCode = null;
+    this.playerCount = count;
+    maxPlayers = count;
+    _ensurePlayerSlots(count);
+    isBotPlayer = List.generate(count, (i) => i != 0);
     isComputerPlaying = true;
     allowUndo = false;
     aiDifficulty = difficulty;
     targetScore = targetPieces == 3 ? 3 : 4;
-    customP1Name = playerName;
+    _customPlayerNames = List<String?>.filled(count, null);
+    _customPlayerNames[0] = playerName;
+    if (avatars != null && avatars.isNotEmpty) {
+      _matchAvatars = resolveDistinctAvatars(avatars, count);
+    } else if (count > 2) {
+      _matchAvatars =
+          resolveDistinctAvatars(Shop.instance.getSelectedAnimals(), count);
+    } else {
+      _matchAvatars = [];
+    }
+    resetGame();
+  }
+
+  void configureLocalParty({
+    required List<String> names,
+    required List<bool> isBots,
+    required List<String> avatars,
+    required AiDifficulty difficulty,
+    required int targetPieces,
+    required bool enableUndo,
+  }) {
+    final int count = names.length.clamp(2, 4);
+    isMultiplayer = false;
+    isPrivateRoom = false;
+    waitingForOpponent = false;
+    waitingRoomPlayers = [];
+    isAsyncMatch = false;
+    asyncHasOpponent = false;
+    asyncCode = null;
+    playerCount = count;
+    maxPlayers = count;
+    _ensurePlayerSlots(count);
+    aiDifficulty = difficulty;
+    targetScore = targetPieces == 3 ? 3 : 4;
+    isBotPlayer = List.generate(
+      count,
+      (i) => i < isBots.length ? isBots[i] : false,
+    );
+    // Guarantee at least seat 0 is human if all toggled bot
+    if (isBotPlayer.every((b) => b)) {
+      isBotPlayer[0] = false;
+    }
+    isComputerPlaying = isBotPlayer.any((b) => b);
+    allowUndo = enableUndo && !isComputerPlaying;
+    _customPlayerNames = List.generate(
+      count,
+      (i) => i < names.length && names[i].trim().isNotEmpty
+          ? names[i].trim()
+          : null,
+    );
+    _matchAvatars = resolveDistinctAvatars(avatars, count);
     resetGame();
   }
 
@@ -468,14 +790,19 @@ class GameController extends ChangeNotifier {
     isMultiplayer = false;
     isPrivateRoom = false;
     waitingForOpponent = false;
+    waitingRoomPlayers = [];
     isAsyncMatch = false;
     asyncHasOpponent = false;
     asyncCode = null;
+    playerCount = 2;
+    maxPlayers = 2;
+    _ensurePlayerSlots(2);
+    isBotPlayer = [false, false];
     isComputerPlaying = false;
     allowUndo = enableUndo;
     targetScore = targetPieces == 3 ? 3 : 4;
-    customP1Name = player1Name;
-    customP2Name = player2Name;
+    _customPlayerNames = [player1Name, player2Name];
+    _matchAvatars = [];
     resetGame();
   }
 
@@ -485,18 +812,27 @@ class GameController extends ChangeNotifier {
     bool privateRoom = false,
     int targetPieces = 4,
     bool startWaiting = false,
+    int maxPlayers = 2,
   }) {
+    final int cap = maxPlayers.clamp(2, 4);
     isMultiplayer = true;
     isPrivateRoom = privateRoom;
     waitingForOpponent = startWaiting;
+    waitingRoomPlayers = [];
+    hostSeat = 0;
     isAsyncMatch = false;
     asyncHasOpponent = false;
     asyncCode = null;
+    playerCount = cap;
+    this.maxPlayers = cap;
+    _ensurePlayerSlots(cap);
+    isBotPlayer = List.filled(cap, false);
     isComputerPlaying = false;
     allowUndo = false;
     myPlayerIndex = playerIndex;
     multiplayerRoomId = roomId;
     targetScore = targetPieces == 3 ? 3 : 4;
+    _matchAvatars = [];
     resetGame();
   }
 
@@ -506,6 +842,11 @@ class GameController extends ChangeNotifier {
     isMultiplayer = false;
     isPrivateRoom = false;
     waitingForOpponent = false;
+    waitingRoomPlayers = [];
+    playerCount = 2;
+    maxPlayers = 2;
+    _ensurePlayerSlots(2);
+    isBotPlayer = [false, false];
     isComputerPlaying = false;
     allowUndo = false;
     isAsyncMatch = true;
@@ -528,10 +869,50 @@ class GameController extends ChangeNotifier {
     }
     shop.changeAvatar(0, p1Av);
     shop.changeAvatar(1, p2Av);
+    _matchAvatars = [p1Av, p2Av];
 
     resetGame();
     final state = (gameData["state"] as Map<String, dynamic>?) ?? {};
     syncMultiplayerState(state, isAsync: true);
+  }
+
+  void applyOnlinePlayers(
+    List<dynamic> profiles, {
+    int? assignedIndex,
+    int? roomMaxPlayers,
+  }) {
+    if (profiles.isEmpty) return;
+    final int count = profiles.length.clamp(2, 4);
+    if (roomMaxPlayers != null) {
+      maxPlayers = roomMaxPlayers.clamp(count, 4);
+    }
+    if (count != playerCount) {
+      _ensurePlayerSlots(count);
+      isBotPlayer = List.filled(count, false);
+    }
+    if (assignedIndex != null) {
+      myPlayerIndex = assignedIndex.clamp(0, count - 1);
+    }
+
+    final List<String> requestedAvatars = [];
+    for (int i = 0; i < count; i++) {
+      final map = profiles[i] is Map<String, dynamic>
+          ? profiles[i] as Map<String, dynamic>
+          : (profiles[i] is Map
+              ? Map<String, dynamic>.from(profiles[i] as Map)
+              : <String, dynamic>{});
+      playerNames[i] = (map["name"] ?? "Player ${i + 1}").toString();
+      requestedAvatars.add((map["avatar"] ?? fallbackAvatars[i]).toString());
+    }
+
+    final resolved = resolveDistinctAvatars(requestedAvatars, count);
+    _matchAvatars = resolved;
+    if (count == 2) {
+      Shop.instance.changeAvatar(0, resolved[0]);
+      Shop.instance.changeAvatar(1, resolved[1]);
+    }
+    waitingForOpponent = false;
+    notifyListeners();
   }
 
   void toggleSound() {
@@ -540,49 +921,82 @@ class GameController extends ChangeNotifier {
   }
 
   void showEmote(int playerIndex, String emoteId) {
+    if (playerIndex < 0 || playerIndex >= playerCount) return;
     SoundService.instance.play("emote");
     SoundService.instance.playEmoteVoice(emoteId);
-    if (playerIndex == 0) {
-      p1Emote = emoteId;
-      _p1EmoteTimer?.cancel();
-      _p1EmoteTimer = Timer(const Duration(seconds: 3), () {
-        p1Emote = null;
+    _ensurePlayerSlots(playerCount);
+    playerEmotes[playerIndex] = emoteId;
+    _emoteTimers[playerIndex]?.cancel();
+    _emoteTimers[playerIndex] = Timer(const Duration(seconds: 3), () {
+      if (playerIndex < playerEmotes.length) {
+        playerEmotes[playerIndex] = null;
         notifyListeners();
-      });
-    } else {
-      p2Emote = emoteId;
-      _p2EmoteTimer?.cancel();
-      _p2EmoteTimer = Timer(const Duration(seconds: 3), () {
-        p2Emote = null;
-        notifyListeners();
-      });
-    }
+      }
+    });
     notifyListeners();
   }
 
-  void setReconnectStatus(bool reconnecting, int secondsLeft) {
+  void setReconnectStatus(
+    bool reconnecting,
+    int secondsLeft, {
+    String? playerName,
+  }) {
     opponentReconnecting = reconnecting;
     reconnectSecondsLeft = secondsLeft;
+    reconnectingPlayerName = reconnecting ? playerName : null;
     notifyListeners();
   }
 
-  void setWaitingForOpponentState({int? assignedIndex}) {
+  void setWaitingForOpponentState({
+    int? assignedIndex,
+    int? roomMaxPlayers,
+    int? hostSeatIndex,
+    List<Map<String, dynamic>>? playersList,
+  }) {
     if (assignedIndex != null) {
       myPlayerIndex = assignedIndex;
     }
+    if (roomMaxPlayers != null) {
+      maxPlayers = roomMaxPlayers.clamp(2, 4);
+    }
+    if (hostSeatIndex != null) {
+      hostSeat = hostSeatIndex;
+    }
+    if (playersList != null) {
+      waitingRoomPlayers = playersList;
+    }
     waitingForOpponent = true;
-    statusText = "Waiting for opponent...";
+    statusText = maxPlayers > 2
+        ? "Waiting for friends (${max(1, waitingRoomPlayers.length)}/$maxPlayers)..."
+        : "Waiting for opponent...";
     tipsText = "Share your room code to start!";
     notifyListeners();
   }
 
   void setMyRematchRequested() {
     myRematchRequested = true;
+    rematchRequestedSeats.add(myPlayerIndex);
     notifyListeners();
   }
 
-  void setOpponentRematchRequested() {
-    opponentRematchRequested = true;
+  void setOpponentRematchRequested({
+    int? playerIndex,
+    Set<int>? readySeats,
+    int? neededCount,
+  }) {
+    if (readySeats != null) {
+      rematchRequestedSeats = Set<int>.from(readySeats);
+    } else if (playerIndex != null) {
+      rematchRequestedSeats.add(playerIndex);
+    }
+    if (neededCount != null) {
+      rematchNeededCount = neededCount;
+    }
+    myRematchRequested = rematchRequestedSeats.contains(myPlayerIndex);
+    opponentRematchRequested =
+        readySeats != null
+            ? rematchRequestedSeats.any((s) => s != myPlayerIndex)
+            : true;
     notifyListeners();
   }
 
@@ -610,14 +1024,14 @@ class GameController extends ChangeNotifier {
 
   bool get isLocalHumanTurn {
     if (isGameOver || waitingForOpponent) return false;
-    if (isComputerPlaying && turn == 1) return false;
+    if (isCurrentTurnBot) return false;
     if ((isMultiplayer || isAsyncMatch) && turn != myPlayerIndex) return false;
     if (isAsyncMatch && asyncTurnSubmitted) return false;
     return true;
   }
 
   // ============================================================================
-  // UNDO (Local 2P)
+  // UNDO (Local Pass & Play)
   // ============================================================================
   void _pushUndoSnapshot() {
     if (!allowUndo || isMultiplayer || isComputerPlaying || isAsyncMatch) return;
@@ -626,10 +1040,12 @@ class GameController extends ChangeNotifier {
         turn: turn,
         rollArray: List<int>.from(board.rollArray),
         rollIndex: board.rollIndex,
-        p1Locs: players[0].pieces.map((p) => p.location).toList(),
-        p1Vals: players[0].pieces.map((p) => p.value).toList(),
-        p2Locs: players[1].pieces.map((p) => p.location).toList(),
-        p2Vals: players[1].pieces.map((p) => p.value).toList(),
+        playerLocs: players
+            .map((pl) => pl.pieces.map((p) => p.location).toList())
+            .toList(),
+        playerVals: players
+            .map((pl) => pl.pieces.map((p) => p.value).toList())
+            .toList(),
         statusText: statusText,
         tipsText: tipsText,
       ),
@@ -646,13 +1062,12 @@ class GameController extends ChangeNotifier {
     board.playerTurn = snap.turn;
     board.rollArray = List<int>.from(snap.rollArray);
     board.rollIndex = snap.rollIndex;
-    for (int i = 0; i < 4; i++) {
-      players[0].pieces[i].location = snap.p1Locs[i];
-      players[0].pieces[i].resetValue();
-      players[0].pieces[i].addValue(snap.p1Vals[i] - 1);
-      players[1].pieces[i].location = snap.p2Locs[i];
-      players[1].pieces[i].resetValue();
-      players[1].pieces[i].addValue(snap.p2Vals[i] - 1);
+    for (int p = 0; p < players.length && p < snap.playerLocs.length; p++) {
+      for (int i = 0; i < 4; i++) {
+        players[p].pieces[i].location = snap.playerLocs[p][i];
+        players[p].pieces[i].resetValue();
+        players[p].pieces[i].addValue(snap.playerVals[p][i] - 1);
+      }
     }
     recalculatePlayerStats();
     selectedPieceIndex = null;
@@ -751,18 +1166,15 @@ class GameController extends ChangeNotifier {
       if (isMultiplayer &&
           onSendMultiplayerAction != null &&
           turn == myPlayerIndex) {
-        onSendMultiplayerAction!({
-          "type": "MOVE",
-          "pieceIdx": -1,
-          "fromLoc": -1,
-          "toLoc": -1,
-          "p1Pieces": players[0].pieces.map((p) => p.location).toList(),
-          "p2Pieces": players[1].pieces.map((p) => p.location).toList(),
-          "p1Values": players[0].pieces.map((p) => p.value).toList(),
-          "p2Values": players[1].pieces.map((p) => p.value).toList(),
-          "rollUsed": "Back-Do",
-          "nextTurn": oppTurn,
-        });
+        onSendMultiplayerAction!(
+          _buildMultiplayerMovePayload(
+            pieceIdx: -1,
+            fromLoc: -1,
+            toLoc: -1,
+            rollUsed: "Back-Do",
+            nextTurn: _peekNextActiveTurn(turn),
+          ),
+        );
       }
 
       await Future.delayed(Duration(milliseconds: _scaledMs(1100)));
@@ -773,7 +1185,7 @@ class GameController extends ChangeNotifier {
       tipsText = "Roll again!";
       notifyListeners();
 
-      if (turn == 1 && isComputerPlaying) {
+      if (isCurrentTurnBot) {
         await Future.delayed(Duration(milliseconds: _scaledMs(650)));
         if (token != _sessionToken) return;
         rollSticks();
@@ -783,7 +1195,7 @@ class GameController extends ChangeNotifier {
       tipsText = "Select a piece to move.";
       notifyListeners();
 
-      if (turn == 1 && isComputerPlaying) {
+      if (isCurrentTurnBot) {
         await Future.delayed(Duration(milliseconds: _scaledMs(650)));
         if (token != _sessionToken) return;
         executeComputerMove();
@@ -910,8 +1322,16 @@ class GameController extends ChangeNotifier {
       highlightedTiles.add(dest);
 
       if (!movePreviews.containsKey(dest)) {
-        final bool willCapture = dest != 32 &&
-            players[oppTurn].pieces.any((p) => p.location == dest);
+        bool willCapture = false;
+        if (dest != 32) {
+          for (int p = 0; p < playerCount; p++) {
+            if (p == turn || isPlayerEliminated(p)) continue;
+            if (players[p].pieces.any((pc) => pc.location == dest)) {
+              willCapture = true;
+              break;
+            }
+          }
+        }
         final bool willStack = dest != 32 &&
             players[turn].pieces.asMap().entries.any(
                   (e) => e.key != pieceIndex && e.value.location == dest,
@@ -999,9 +1419,16 @@ class GameController extends ChangeNotifier {
         players[turn].pieces.asMap().entries.any(
               (e) => e.key != startPieceIndex && e.value.location == dest,
             );
-    final bool willCapture = dest != 32 &&
-        dest != -1 &&
-        players[oppTurn].pieces.any((p) => p.location == dest);
+    bool willCapture = false;
+    if (dest != 32 && dest != -1) {
+      for (int p = 0; p < playerCount; p++) {
+        if (p == turn || isPlayerEliminated(p)) continue;
+        if (players[p].pieces.any((pc) => pc.location == dest)) {
+          willCapture = true;
+          break;
+        }
+      }
+    }
 
     final activeMoveSpec = _buildActiveMove(
       playerIndex: turn,
@@ -1021,6 +1448,7 @@ class GameController extends ChangeNotifier {
     board.removeRoll(rollUsed);
 
     bool isCapture = false;
+    int? capturedPlayerIndex;
     bool isStack = false;
 
     if (dest != 32 && dest != -1) {
@@ -1033,12 +1461,16 @@ class GameController extends ChangeNotifier {
         }
       }
 
-      for (int i = 0; i < 4; i++) {
-        if (players[oppTurn].pieces[i].location == dest) {
-          isCapture = true;
-          players[oppTurn].numPieces -= players[oppTurn].pieces[i].value;
-          players[oppTurn].pieces[i].location = -1;
-          players[oppTurn].pieces[i].resetValue();
+      for (int p = 0; p < playerCount; p++) {
+        if (p == turn || isPlayerEliminated(p)) continue;
+        for (int i = 0; i < 4; i++) {
+          if (players[p].pieces[i].location == dest) {
+            isCapture = true;
+            capturedPlayerIndex = p;
+            players[p].numPieces -= players[p].pieces[i].value;
+            players[p].pieces[i].location = -1;
+            players[p].pieces[i].resetValue();
+          }
         }
       }
     }
@@ -1067,7 +1499,7 @@ class GameController extends ChangeNotifier {
       }
     }
 
-    if (isCapture && (!isComputerPlaying || turn == 0) && (!isMultiplayer || wasMyTurn)) {
+    if (isCapture && !isCurrentTurnBot && (!isMultiplayer || wasMyTurn)) {
       Shop.instance.recordQuestProgress("captures");
     }
 
@@ -1086,27 +1518,24 @@ class GameController extends ChangeNotifier {
     if (players[turn].hasWon(targetScore: targetScore)) {
       isGameOver = true;
       winnerIndex = turn;
-      statusText = turn == 0 ? "$p1Name Wins!" : "$p2Name Wins!";
+      statusText = "${getPlayerName(turn)} Wins!";
       tipsText = "Game Over.";
       _finalizeGameEnd();
       notifyListeners();
 
       if (isMultiplayer && onSendMultiplayerAction != null && wasMyTurn) {
-        onSendMultiplayerAction!({
-          "type": "MOVE",
-          "pieceIdx": startPieceIndex,
-          "fromLoc": startLocation,
-          "toLoc": dest,
-          "p1Pieces": players[0].pieces.map((p) => p.location).toList(),
-          "p2Pieces": players[1].pieces.map((p) => p.location).toList(),
-          "p1Values": players[0].pieces.map((p) => p.value).toList(),
-          "p2Values": players[1].pieces.map((p) => p.value).toList(),
-          "rollUsed": getRollName(rollUsed),
-          "nextTurn": turn,
-          "isCapture": isCapture,
-          "isStack": isStack,
-          "isGameOver": true,
-        });
+        onSendMultiplayerAction!(
+          _buildMultiplayerMovePayload(
+            pieceIdx: startPieceIndex,
+            fromLoc: startLocation,
+            toLoc: dest,
+            rollUsed: getRollName(rollUsed),
+            nextTurn: turn,
+            isCapture: isCapture,
+            isStack: isStack,
+            isGameOverOverride: true,
+          ),
+        );
       } else if (isAsyncMatch && wasMyTurn) {
         await _commitAsyncTurn(winner: turn);
       }
@@ -1122,10 +1551,12 @@ class GameController extends ChangeNotifier {
     }
 
     if (isCapture) {
-      statusText = "Captured Opponent's Piece!";
+      statusText = (playerCount > 2 && capturedPlayerIndex != null)
+          ? "Captured ${getPlayerName(capturedPlayerIndex)}'s Piece!"
+          : "Captured Opponent's Piece!";
       tipsText = "Roll again!";
       notifyListeners();
-      if (turn == 1 && isComputerPlaying) {
+      if (isCurrentTurnBot) {
         await Future.delayed(Duration(milliseconds: _scaledMs(700)));
         if (token != _sessionToken) return;
         rollSticks();
@@ -1135,11 +1566,11 @@ class GameController extends ChangeNotifier {
           (board.hasOnlyNegativeRoll() && players[turn].hasNoPiecesOnBoard())) {
         await endTurn(suppressAsyncSubmit: false);
       } else {
-        statusText = turn == 0 ? "$p1Name's Move" : "$p2Name's Move";
+        statusText = "${getPlayerName(turn)}'s Move";
         tipsText = "Select next piece to move.";
         notifyListeners();
 
-        if (turn == 1 && isComputerPlaying) {
+        if (isCurrentTurnBot) {
           await Future.delayed(Duration(milliseconds: _scaledMs(650)));
           if (token != _sessionToken) return;
           executeComputerMove();
@@ -1150,20 +1581,17 @@ class GameController extends ChangeNotifier {
     }
 
     if (isMultiplayer && onSendMultiplayerAction != null && wasMyTurn) {
-      onSendMultiplayerAction!({
-        "type": "MOVE",
-        "pieceIdx": startPieceIndex,
-        "fromLoc": startLocation,
-        "toLoc": dest,
-        "p1Pieces": players[0].pieces.map((p) => p.location).toList(),
-        "p2Pieces": players[1].pieces.map((p) => p.location).toList(),
-        "p1Values": players[0].pieces.map((p) => p.value).toList(),
-        "p2Values": players[1].pieces.map((p) => p.value).toList(),
-        "rollUsed": getRollName(rollUsed),
-        "nextTurn": turn,
-        "isCapture": isCapture,
-        "isStack": isStack,
-      });
+      onSendMultiplayerAction!(
+        _buildMultiplayerMovePayload(
+          pieceIdx: startPieceIndex,
+          fromLoc: startLocation,
+          toLoc: dest,
+          rollUsed: getRollName(rollUsed),
+          nextTurn: turn,
+          isCapture: isCapture,
+          isStack: isStack,
+        ),
+      );
     }
   }
 
@@ -1171,7 +1599,7 @@ class GameController extends ChangeNotifier {
     final int token = _sessionToken;
     final bool wasMyAsyncTurn = isAsyncMatch && turn == myPlayerIndex;
 
-    board.endTurn();
+    board.endTurn(eliminated: eliminatedPlayers);
     turn = board.playerTurn;
     selectedPieceIndex = null;
     selectedRollSlotIndex = null;
@@ -1184,17 +1612,21 @@ class GameController extends ChangeNotifier {
     }
 
     if (isMultiplayer || isAsyncMatch) {
-      statusText = turn == myPlayerIndex ? "Your Turn" : "Opponent's Turn";
+      statusText = turn == myPlayerIndex
+          ? "Your Turn"
+          : (playerCount > 2 ? "${getPlayerName(turn)}'s Turn" : "Opponent's Turn");
       tipsText = turn == myPlayerIndex
           ? "Roll the sticks!"
-          : "Waiting for opponent...";
+          : (playerCount > 2
+              ? "Waiting for ${getPlayerName(turn)}..."
+              : "Waiting for opponent...");
     } else {
-      statusText = turn == 0 ? "$p1Name's Turn" : "$p2Name's Turn";
+      statusText = "${getPlayerName(turn)}'s Turn";
       tipsText = "Roll the sticks!";
     }
     notifyListeners();
 
-    if (turn == 1 && isComputerPlaying) {
+    if (isCurrentTurnBot) {
       Future.delayed(Duration(milliseconds: _scaledMs(650)), () {
         if (token != _sessionToken || isGameOver) return;
         rollSticks();
@@ -1264,7 +1696,9 @@ class GameController extends ChangeNotifier {
         }
         return;
       }
-      winnerIndex = players[0].hasWon(targetScore: targetScore) ? 0 : 1;
+      winnerIndex = _findCompletedWinnerIndex();
+    } else {
+      winnerIndex ??= _findCompletedWinnerIndex();
     }
 
     _hasRecordedResult = true;
@@ -1276,9 +1710,9 @@ class GameController extends ChangeNotifier {
 
     final bool didIWin = isMultiplayer || isAsyncMatch
         ? winnerIndex == myPlayerIndex
-        : (isComputerPlaying ? players[0].hasWon(targetScore: targetScore) : true);
+        : (isSingleHumanVsAi ? winnerIndex == 0 : true);
 
-    if (isMultiplayer || isAsyncMatch || isComputerPlaying) {
+    if (isMultiplayer || isAsyncMatch || isSingleHumanVsAi) {
       SoundService.instance.play(
         didIWin ? "win" : "lose",
         haptic: true,
@@ -1295,7 +1729,7 @@ class GameController extends ChangeNotifier {
         won: didIWin,
         isOnline: true,
       );
-    } else if (isComputerPlaying) {
+    } else if (isSingleHumanVsAi) {
       Shop.instance.recordMatchResult(
         won: didIWin,
         isOnline: false,
@@ -1306,11 +1740,21 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  int? _findCompletedWinnerIndex() {
+    for (int p = 0; p < players.length; p++) {
+      if (players[p].hasWon(targetScore: targetScore)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
   void awardCoins() {
-    if (isComputerPlaying) {
+    if (isSingleHumanVsAi) {
       if (players[0].hasWon(targetScore: targetScore)) {
-        lastAwardedCoins = aiDifficulty.winCoins;
-        Shop.instance.addCoins(aiDifficulty.winCoins, sync: false);
+        final int bonus = max(0, playerCount - 2);
+        lastAwardedCoins = aiDifficulty.winCoins + bonus;
+        Shop.instance.addCoins(lastAwardedCoins, sync: false);
       } else {
         lastAwardedCoins = 1;
         Shop.instance.addCoins(1, sync: false);
@@ -1320,7 +1764,7 @@ class GameController extends ChangeNotifier {
         lastAwardedCoins = 0;
         return;
       }
-      final winIdx = players[0].hasWon(targetScore: targetScore) ? 0 : 1;
+      final winIdx = _findCompletedWinnerIndex() ?? 0;
       if (winIdx == myPlayerIndex) {
         lastAwardedCoins = 5;
         Shop.instance.addCoins(5, sync: false);
@@ -1476,14 +1920,17 @@ class GameController extends ChangeNotifier {
   // AI MOVE EXECUTION
   // ============================================================================
   Future<void> executeComputerMove() async {
-    if (isGameOver) return;
+    if (isGameOver || !isCurrentTurnBot) return;
     final int token = _sessionToken;
+    final int botIdx = turn;
 
     final decision = Computer.selectMoveDetailed(
       players,
       board.rollArray,
       difficulty: aiDifficulty,
       targetScore: targetScore,
+      aiPlayerIndex: botIdx,
+      eliminatedPlayers: eliminatedPlayers,
     );
 
     if (decision == null) {
@@ -1492,13 +1939,20 @@ class GameController extends ChangeNotifier {
     }
 
     selectedPieceIndex = decision.pieceIndex;
+    final int availIdx = players[botIdx].findAvailablePiece(maxPieces: targetScore);
+    if (decision.pieceIndex == -1 && availIdx == -1) {
+      await endTurn();
+      return;
+    }
     Piece piece = decision.pieceIndex == -1
-        ? players[1].pieces[players[1].findAvailablePiece(maxPieces: targetScore)]
-        : players[1].pieces[decision.pieceIndex];
+        ? players[botIdx].pieces[availIdx]
+        : players[botIdx].pieces[decision.pieceIndex];
     currentMoveSet = piece.calculateMoveset(board.rollArray);
     highlightedTiles = {decision.destination};
 
-    statusText = "Computer is choosing...";
+    statusText = playerCount > 2
+        ? "${getPlayerName(botIdx)} is choosing..."
+        : "Computer is choosing...";
     tipsText = "";
     notifyListeners();
 
@@ -1554,7 +2008,10 @@ class GameController extends ChangeNotifier {
 
     final int seq = (lastMove["seq"] as num?)?.toInt() ?? 0;
     final int movePlayer = (lastMove["playerIndex"] as num?)?.toInt() ?? -1;
-    if (seq <= _lastAnimatedMoveSeq || movePlayer == myPlayerIndex || movePlayer < 0) {
+    if (seq <= _lastAnimatedMoveSeq ||
+        movePlayer == myPlayerIndex ||
+        movePlayer < 0 ||
+        movePlayer >= players.length) {
       return;
     }
     _lastAnimatedMoveSeq = seq;
@@ -1575,9 +2032,8 @@ class GameController extends ChangeNotifier {
     isMoveInProgress = true;
     animatingPlayerIndex = movePlayer;
     animatingPieceIndex = pieceIdx;
-    statusText = toLoc == 32
-        ? "${movePlayer == 0 ? p1Name : p2Name} scored!"
-        : "${movePlayer == 0 ? p1Name : p2Name} is moving...";
+    final moverName = getPlayerName(movePlayer);
+    statusText = toLoc == 32 ? "$moverName scored!" : "$moverName is moving...";
     tipsText = "";
 
     final activeMoveSpec = _buildActiveMove(
@@ -1601,11 +2057,19 @@ class GameController extends ChangeNotifier {
     if (!opponentMoveWins && toLoc == 32) {
       final int stateTarget =
           (state["targetScore"] as num?)?.toInt() == 3 ? 3 : targetScore;
+      final List<dynamic>? allPieces = state["playerPieces"] as List?;
+      final List<dynamic>? allValues = state["playerValues"] as List?;
       final List<dynamic> posList =
-          (movePlayer == 0 ? state["p1Pieces"] : state["p2Pieces"]) as List? ??
+          (allPieces != null && movePlayer < allPieces.length
+                  ? allPieces[movePlayer]
+                  : (movePlayer == 0 ? state["p1Pieces"] : state["p2Pieces"]))
+              as List? ??
               const [];
       final List<dynamic> valList =
-          (movePlayer == 0 ? state["p1Values"] : state["p2Values"]) as List? ??
+          (allValues != null && movePlayer < allValues.length
+                  ? allValues[movePlayer]
+                  : (movePlayer == 0 ? state["p1Values"] : state["p2Values"]))
+              as List? ??
               const [];
       int projectedScore = 0;
       for (int i = 0; i < posList.length; i++) {
@@ -1647,11 +2111,28 @@ class GameController extends ChangeNotifier {
   }
 
   void syncMultiplayerState(Map<String, dynamic> state, {bool isAsync = false}) {
-    int newTurn = (state["turn"] as num?)?.toInt() ?? 0;
-    List<dynamic> p1Pos = state["p1Pieces"] ?? [-1, -1, -1, -1];
-    List<dynamic> p2Pos = state["p2Pieces"] ?? [-1, -1, -1, -1];
-    List<dynamic> p1Val = state["p1Values"] ?? [1, 1, 1, 1];
-    List<dynamic> p2Val = state["p2Values"] ?? [1, 1, 1, 1];
+    final List<dynamic>? rawPlayerPieces = state["playerPieces"] as List?;
+    final List<dynamic>? rawPlayerValues = state["playerValues"] as List?;
+    final int statePlayerCount = (state["playerCount"] as num?)?.toInt() ??
+        (rawPlayerPieces != null && rawPlayerPieces.length >= 2
+            ? rawPlayerPieces.length
+            : playerCount);
+    final int clampedCount = statePlayerCount.clamp(2, 4);
+    if (clampedCount != playerCount) {
+      _ensurePlayerSlots(clampedCount);
+    }
+    if (state["maxPlayers"] != null) {
+      maxPlayers = (state["maxPlayers"] as num).toInt().clamp(clampedCount, 4);
+    }
+
+    final List<dynamic>? rawEliminated = state["eliminatedPlayers"] as List?;
+    for (int p = 0; p < playerCount; p++) {
+      eliminatedPlayers[p] = rawEliminated != null && p < rawEliminated.length
+          ? rawEliminated[p] == true
+          : false;
+    }
+
+    int newTurn = ((state["turn"] as num?)?.toInt() ?? 0).clamp(0, playerCount - 1);
     List<dynamic> rolls = state["rollsLeft"] ?? [];
     bool newIsGameOver = state["isGameOver"] == true;
 
@@ -1669,20 +2150,41 @@ class GameController extends ChangeNotifier {
       turnDeadline = null;
     }
 
-    for (int i = 0; i < 4; i++) {
-      players[0].pieces[i].location = (p1Pos[i] as num).toInt();
-      players[0].pieces[i].resetValue();
-      players[0].pieces[i].addValue((p1Val[i] as num).toInt() - 1);
+    if (rawPlayerPieces != null && rawPlayerPieces.length >= playerCount) {
+      for (int p = 0; p < playerCount; p++) {
+        final posList = (rawPlayerPieces[p] as List?) ?? [-1, -1, -1, -1];
+        final valList = (rawPlayerValues != null && p < rawPlayerValues.length
+                ? rawPlayerValues[p] as List?
+                : null) ??
+            [1, 1, 1, 1];
+        for (int i = 0; i < 4; i++) {
+          players[p].pieces[i].location =
+              i < posList.length ? (posList[i] as num).toInt() : -1;
+          players[p].pieces[i].resetValue();
+          final v = i < valList.length ? (valList[i] as num).toInt() : 1;
+          players[p].pieces[i].addValue(v - 1);
+        }
+      }
+    } else {
+      List<dynamic> p1Pos = state["p1Pieces"] ?? [-1, -1, -1, -1];
+      List<dynamic> p2Pos = state["p2Pieces"] ?? [-1, -1, -1, -1];
+      List<dynamic> p1Val = state["p1Values"] ?? [1, 1, 1, 1];
+      List<dynamic> p2Val = state["p2Values"] ?? [1, 1, 1, 1];
+      for (int i = 0; i < 4; i++) {
+        players[0].pieces[i].location = (p1Pos[i] as num).toInt();
+        players[0].pieces[i].resetValue();
+        players[0].pieces[i].addValue((p1Val[i] as num).toInt() - 1);
 
-      players[1].pieces[i].location = (p2Pos[i] as num).toInt();
-      players[1].pieces[i].resetValue();
-      players[1].pieces[i].addValue((p2Val[i] as num).toInt() - 1);
+        players[1].pieces[i].location = (p2Pos[i] as num).toInt();
+        players[1].pieces[i].resetValue();
+        players[1].pieces[i].addValue((p2Val[i] as num).toInt() - 1);
+      }
     }
 
     recalculatePlayerStats();
 
-    if (players[0].hasWon(targetScore: targetScore) ||
-        players[1].hasWon(targetScore: targetScore)) {
+    final int? completedWinner = _findCompletedWinnerIndex();
+    if (completedWinner != null) {
       newIsGameOver = true;
     }
 
@@ -1706,15 +2208,13 @@ class GameController extends ChangeNotifier {
     bool lastActionWasCapture = state["lastActionWasCapture"] ?? false;
 
     if (isGameOver) {
-      final bool p1Won = players[0].hasWon(targetScore: targetScore);
-      final bool p2Won = players[1].hasWon(targetScore: targetScore);
       final bool hasCompletedWinner =
-          (p1Won || p2Won) && (!isAsync || asyncHasOpponent);
+          completedWinner != null && (!isAsync || asyncHasOpponent);
 
       if (hasCompletedWinner) {
         endedWithoutCompletion = false;
-        winnerIndex = p1Won ? 0 : 1;
-        statusText = winnerIndex == 0 ? "$p1Name Wins!" : "$p2Name Wins!";
+        winnerIndex = completedWinner;
+        statusText = "${getPlayerName(completedWinner)} Wins!";
         tipsText = "Game Over.";
       } else {
         endedWithoutCompletion = true;
@@ -1736,35 +2236,46 @@ class GameController extends ChangeNotifier {
       }
       _finalizeGameEnd();
     } else {
+      final turnName = getPlayerName(turn);
       if (board.rollEmpty()) {
         if (lastActionWasCapture) {
           statusText = turn == myPlayerIndex
               ? "Captured Opponent's Piece!"
-              : "Opponent Captured Your Piece!";
+              : (playerCount > 2
+                  ? "$turnName Captured a Piece!"
+                  : "Opponent Captured Your Piece!");
           tipsText = turn == myPlayerIndex
               ? "Roll again!"
-              : "Opponent is rolling again...";
+              : (playerCount > 2
+                  ? "$turnName is rolling again..."
+                  : "Opponent is rolling again...");
         } else {
-          statusText =
-              turn == myPlayerIndex ? "Your Turn" : "Opponent's Turn";
+          statusText = turn == myPlayerIndex
+              ? "Your Turn"
+              : (playerCount > 2 ? "$turnName's Turn" : "Opponent's Turn");
           tipsText = turn == myPlayerIndex
               ? "Roll the sticks!"
               : (isAsync
                   ? (asyncLastSummary.isNotEmpty
                       ? asyncLastSummary
                       : "Waiting for opponent's move...")
-                  : "Waiting for opponent...");
+                  : (playerCount > 2
+                      ? "Waiting for $turnName..."
+                      : "Waiting for opponent..."));
         }
       } else {
         if (canRoll && turn == myPlayerIndex) {
           statusText = "Rolled ${rolls.isNotEmpty ? rolls.last : ''}!";
           tipsText = "Roll again!";
         } else {
-          statusText =
-              turn == myPlayerIndex ? "Your Move" : "Opponent's Move";
+          statusText = turn == myPlayerIndex
+              ? "Your Move"
+              : (playerCount > 2 ? "$turnName's Move" : "Opponent's Move");
           tipsText = turn == myPlayerIndex
               ? "Select a piece to move."
-              : "Opponent is choosing...";
+              : (playerCount > 2
+                  ? "$turnName is choosing..."
+                  : "Opponent is choosing...");
         }
       }
     }
@@ -1773,7 +2284,7 @@ class GameController extends ChangeNotifier {
   }
 
   void recalculatePlayerStats() {
-    for (int p = 0; p < 2; p++) {
+    for (int p = 0; p < players.length; p++) {
       int totalEntered = 0;
       int scoreVal = 0;
 
@@ -1794,8 +2305,9 @@ class GameController extends ChangeNotifier {
   @override
   void dispose() {
     _cancelActiveMoveAnimation();
-    _p1EmoteTimer?.cancel();
-    _p2EmoteTimer?.cancel();
+    for (final t in _emoteTimers) {
+      t?.cancel();
+    }
     super.dispose();
   }
 }

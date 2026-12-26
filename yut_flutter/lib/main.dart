@@ -732,6 +732,7 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                                   .configureOfflineSinglePlayer(
                                                 difficulty: setup.difficulty,
                                                 targetPieces: setup.targetScore,
+                                                playerCount: setup.playerCount,
                                               );
                                               await Navigator.push(
                                                 context,
@@ -746,7 +747,7 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                           ),
                                           const SizedBox(height: 12),
                                           _menuButton(
-                                            "2 PLAYERS (LOCAL)",
+                                            "LOCAL PLAY (2–4P)",
                                             () async {
                                               final setup =
                                                   await showLocalTwoPlayerSetupDialog(
@@ -755,13 +756,28 @@ class _TitleScreenState extends State<TitleScreen> with WidgetsBindingObserver {
                                                   !context.mounted) {
                                                 return;
                                               }
-                                              controller
-                                                  .configureLocalTwoPlayer(
-                                                player1Name: setup.p1Name,
-                                                player2Name: setup.p2Name,
-                                                targetPieces: setup.targetScore,
-                                                enableUndo: setup.allowUndo,
-                                              );
+                                              if (setup.playerCount > 2 ||
+                                                  setup.isBots.any((b) => b)) {
+                                                controller.configureLocalParty(
+                                                  names: setup.playerNames,
+                                                  isBots: setup.isBots,
+                                                  avatars: setup.avatars,
+                                                  difficulty:
+                                                      setup.aiDifficulty,
+                                                  targetPieces:
+                                                      setup.targetScore,
+                                                  enableUndo: setup.allowUndo,
+                                                );
+                                              } else {
+                                                controller
+                                                    .configureLocalTwoPlayer(
+                                                  player1Name: setup.p1Name,
+                                                  player2Name: setup.p2Name,
+                                                  targetPieces:
+                                                      setup.targetScore,
+                                                  enableUndo: setup.allowUndo,
+                                                );
+                                              }
                                               await Navigator.push(
                                                 context,
                                                 MaterialPageRoute(
@@ -2151,7 +2167,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       _controllerRef = controller;
       controller.attachAnimationHost();
     }
-    _precacheBoardSprites(Shop.instance.getSelectedAnimals());
+    _precacheBoardSprites(controller.getActiveAvatars());
   }
 
   void _precacheBoardSprites(List<String> selectedAvatars) {
@@ -2353,8 +2369,14 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 double height = constraints.maxHeight;
 
                 // Explicit non-overlapping vertical bands for mobile + desktop!
-                final double topBarHeight =
-                    width < 480 ? 54.0 : min(66.0, max(54.0, height * 0.085));
+                final bool isMultiParty = controller.playerCount > 2;
+                final bool useTwoRowPartyHud =
+                    isMultiParty && width < 600 && height >= 480;
+                final double topBarHeight = isMultiParty
+                    ? (useTwoRowPartyHud
+                        ? (height < 620 ? 74.0 : 84.0)
+                        : (height < 480 ? 44.0 : 56.0))
+                    : (width < 480 ? 54.0 : min(66.0, max(54.0, height * 0.085)));
                 final bool hasTurnTimer = controller.isMultiplayer &&
                     controller.turnDeadline != null &&
                     !controller.waitingForOpponent &&
@@ -2412,7 +2434,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
                 final offsets =
                     _calculateTileOffsets(width, boardSize, centerY);
-                final selectedAvatars = shop.getSelectedAnimals();
+                final activeAvatars = controller.getActiveAvatars();
                 final finishGateRect = calculateFinishGateRect(
                   tileOffsets: offsets,
                   tileSize: tileSize,
@@ -2629,7 +2651,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     ...() {
                       final activeMove = controller.activeMove;
                       final List<Map<String, int>> renderList = [];
-                      for (int pIdx = 0; pIdx < 2; pIdx++) {
+                      for (int pIdx = 0; pIdx < controller.playerCount; pIdx++) {
+                        if (controller.isPlayerEliminated(pIdx)) continue;
                         for (int pieceIdx = 0; pieceIdx < 4; pieceIdx++) {
                           renderList.add({'pIdx': pIdx, 'pieceIdx': pieceIdx});
                         }
@@ -2659,7 +2682,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         final pieceIdx = entry['pieceIdx']!;
                         final player = controller.players[pIdx];
                         final piece = player.pieces[pieceIdx];
-                        final animal = selectedAvatars[pIdx];
+                        final animal = activeAvatars[pIdx];
+                        final seatColor =
+                            kPlayerSeatColors[pIdx % kPlayerSeatColors.length];
 
                         if (piece.location == -1 || piece.location == 32) {
                           return const SizedBox();
@@ -2716,7 +2741,30 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                         width: 2.5,
                                       ),
                                     )
-                                  : null,
+                                  : (isMultiParty
+                                      ? BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: seatColor.withValues(
+                                              alpha: controller.turn == pIdx
+                                                  ? 0.92
+                                                  : 0.62,
+                                            ),
+                                            width: controller.turn == pIdx
+                                                ? 2.0
+                                                : 1.4,
+                                          ),
+                                          boxShadow: controller.turn == pIdx
+                                              ? [
+                                                  BoxShadow(
+                                                    color: seatColor.withValues(
+                                                        alpha: 0.35),
+                                                    blurRadius: 6,
+                                                  ),
+                                                ]
+                                              : null,
+                                        )
+                                      : null),
                               child: AnimatedPiece(
                                 animal: animal,
                                 stackValue: piece.value,
@@ -2754,7 +2802,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                             return PieceMoveOverlay(
                               key: ValueKey("active_move_${activeMove.moveId}"),
                               move: activeMove,
-                              animal: selectedAvatars[activeMove.playerIndex],
+                              animal: controller
+                                  .getPlayerAvatar(activeMove.playerIndex),
                               tileOffsets: offsets,
                               tileSize: tileSize,
                               viewportWidth: width,
@@ -2766,126 +2815,152 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                    // 7. Top Player Stat Bars (Vertically centered & clean 2-row mobile layout!)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      width: width,
-                      height: topBarHeight,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // P1 Bar (Left)
-                          Opacity(
-                            opacity: controller.turn == 0 ? 1.0 : 0.52,
-                            child: SizedBox(
-                              width: width / 2.03,
-                              height: topBarHeight,
-                              child: Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: Image.asset(
-                                      "assets/images/bar1.png",
-                                      fit: BoxFit.fill,
-                                    ),
-                                  ),
-                                  Positioned.fill(
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        left: width < 480 ? 8 : 12,
-                                        right: width < 480 ? 16 : 20,
-                                      ),
-                                      child: _buildPlayerBarInner(
-                                        isLeft: true,
-                                        compact: width < 520,
-                                        avatarAsset: shop.getIconImagePath(
-                                            selectedAvatars[0]),
-                                        pieceAsset: shop.getImagePath(
-                                            selectedAvatars[0], 1),
-                                        onAvatarTap: () =>
-                                            showAnimalSplashPreviewDialog(
-                                          context,
-                                          animalId: selectedAvatars[0],
-                                          allowActions: false,
-                                        ),
-                                        name: controller.p1Name,
-                                        score: controller.players[0].score,
-                                        remaining: max(
-                                          0,
-                                          controller.targetScore -
-                                              controller.players[0].numPieces,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          // P2 Bar (Right) — now identically vertically centered via Positioned.fill!
-                          Opacity(
-                            opacity: controller.turn == 1 ? 1.0 : 0.52,
-                            child: SizedBox(
-                              width: width / 2.03,
-                              height: topBarHeight,
-                              child: Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: Transform.flip(
-                                      flipX: true,
+                    // 7. Top Player Stat Bars (Classic 2P bars OR Responsive 3–4P FFA Grid/Strip)
+                    if (!isMultiParty)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: width,
+                        height: topBarHeight,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            // P1 Bar (Left)
+                            Opacity(
+                              opacity: controller.turn == 0 ? 1.0 : 0.52,
+                              child: SizedBox(
+                                width: width / 2.03,
+                                height: topBarHeight,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(
                                       child: Image.asset(
-                                        "assets/images/bar2.png",
+                                        "assets/images/bar1.png",
                                         fit: BoxFit.fill,
                                       ),
                                     ),
-                                  ),
-                                  Positioned.fill(
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        left: width < 480 ? 16 : 20,
-                                        right: width < 480 ? 8 : 12,
-                                      ),
-                                      child: _buildPlayerBarInner(
-                                        isLeft: false,
-                                        compact: width < 520,
-                                        avatarAsset: shop.getIconImagePath(
-                                            selectedAvatars[1]),
-                                        pieceAsset: shop.getImagePath(
-                                            selectedAvatars[1], 1),
-                                        onAvatarTap: () =>
-                                            showAnimalSplashPreviewDialog(
-                                          context,
-                                          animalId: selectedAvatars[1],
-                                          allowActions: false,
+                                    Positioned.fill(
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                          left: width < 480 ? 8 : 12,
+                                          right: width < 480 ? 16 : 20,
                                         ),
-                                        name: controller.p2Name,
-                                        score: controller.players[1].score,
-                                        remaining: max(
-                                          0,
-                                          controller.targetScore -
-                                              controller.players[1].numPieces,
+                                        child: _buildPlayerBarInner(
+                                          isLeft: true,
+                                          compact: width < 520,
+                                          avatarAsset: shop.getIconImagePath(
+                                              activeAvatars[0]),
+                                          pieceAsset: shop.getImagePath(
+                                              activeAvatars[0], 1),
+                                          onAvatarTap: () =>
+                                              showAnimalSplashPreviewDialog(
+                                            context,
+                                            animalId: activeAvatars[0],
+                                            allowActions: false,
+                                          ),
+                                          name: controller.p1Name,
+                                          score: controller.players[0].score,
+                                          remaining: max(
+                                            0,
+                                            controller.targetScore -
+                                                controller.players[0].numPieces,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                            // P2 Bar (Right) — now identically vertically centered via Positioned.fill!
+                            Opacity(
+                              opacity: controller.turn == 1 ? 1.0 : 0.52,
+                              child: SizedBox(
+                                width: width / 2.03,
+                                height: topBarHeight,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(
+                                      child: Transform.flip(
+                                        flipX: true,
+                                        child: Image.asset(
+                                          "assets/images/bar2.png",
+                                          fit: BoxFit.fill,
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned.fill(
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                          left: width < 480 ? 16 : 20,
+                                          right: width < 480 ? 8 : 12,
+                                        ),
+                                        child: _buildPlayerBarInner(
+                                          isLeft: false,
+                                          compact: width < 520,
+                                          avatarAsset: shop.getIconImagePath(
+                                              activeAvatars[1]),
+                                          pieceAsset: shop.getImagePath(
+                                              activeAvatars[1], 1),
+                                          onAvatarTap: () =>
+                                              showAnimalSplashPreviewDialog(
+                                            context,
+                                            animalId: activeAvatars[1],
+                                            allowActions: false,
+                                          ),
+                                          name: controller.p2Name,
+                                          score: controller.players[1].score,
+                                          remaining: max(
+                                            0,
+                                            controller.targetScore -
+                                                controller.players[1].numPieces,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Positioned(
+                        left: 6,
+                        right: 6,
+                        top: 2,
+                        height: topBarHeight - 2,
+                        child: _buildMultiPlayerTopHud(
+                          context: context,
+                          controller: controller,
+                          activeAvatars: activeAvatars,
+                          twoRowLayout: useTwoRowPartyHud,
+                          compactHeight: height < 620,
+                        ),
                       ),
-                    ),
 
                     // 7b. Online Turn Countdown Bar (dedicated band above utility bar — ZERO overlap!)
                     if (hasTurnTimer)
                       Positioned(
-                        left: controller.turn == 0 ? 8 : width / 2 + 4,
+                        left: isMultiParty
+                            ? 10
+                            : (controller.turn == 0 ? 8 : width / 2 + 4),
                         top: timerTop,
-                        width: width / 2 - 12,
+                        width: isMultiParty ? width - 20 : width / 2 - 12,
                         height: timerHeight,
                         child: _buildTurnTimerBar(
                           secsLeft,
                           controller.turnDurationSec,
+                          activeLabel: isMultiParty
+                              ? (controller.turn == controller.myPlayerIndex
+                                  ? "Your turn"
+                                  : controller.getPlayerName(controller.turn))
+                              : null,
+                          accentColor: isMultiParty
+                              ? kPlayerSeatColors[
+                                  controller.turn % kPlayerSeatColors.length]
+                              : null,
                         ),
                       ),
 
@@ -2957,19 +3032,77 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     ),
 
                     // 7d. Floating Emote Bubbles (safely positioned below utility bar)
-                    if (controller.p1Emote != null)
+                    if (!isMultiParty) ...[
+                      if (controller.p1Emote != null)
+                        Positioned(
+                          left: 14,
+                          top: utilityTop + utilityHeight + 6,
+                          child: EmoteBubble(emoteId: controller.p1Emote!),
+                        ),
+                      if (controller.p2Emote != null)
+                        Positioned(
+                          right: 14,
+                          top: utilityTop + utilityHeight + 6,
+                          child: EmoteBubble(
+                            emoteId: controller.p2Emote!,
+                            alignRight: true,
+                          ),
+                        ),
+                    ] else if (controller.playerEmotes.any((e) => e != null))
                       Positioned(
-                        left: 14,
+                        left: 10,
+                        right: 10,
                         top: utilityTop + utilityHeight + 6,
-                        child: EmoteBubble(emoteId: controller.p1Emote!),
-                      ),
-                    if (controller.p2Emote != null)
-                      Positioned(
-                        right: 14,
-                        top: utilityTop + utilityHeight + 6,
-                        child: EmoteBubble(
-                          emoteId: controller.p2Emote!,
-                          alignRight: true,
+                        child: IgnorePointer(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              for (int p = 0; p < controller.playerCount; p++)
+                                if (controller.getPlayerEmote(p) != null)
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                              maxWidth: 92),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: kPlayerSeatColors[p %
+                                                      kPlayerSeatColors.length]
+                                                  .withValues(alpha: 0.92),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Text(
+                                              controller.getPlayerName(p),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Color(0xFF101921),
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        EmoteBubble(
+                                          emoteId:
+                                              controller.getPlayerEmote(p)!,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                            ],
+                          ),
                         ),
                       ),
 
@@ -3007,7 +3140,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                   child: Text(
                                     _isReconnectingSelf
                                         ? "Connection dropped — reconnecting..."
-                                        : "Opponent reconnecting... (${controller.reconnectSecondsLeft}s grace)",
+                                        : "${controller.reconnectingPlayerName ?? 'Opponent'} reconnecting... (${controller.reconnectSecondsLeft}s grace)",
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
@@ -3074,7 +3207,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   AnimatedPiece(
-                                    animal: selectedAvatars[controller.turn],
+                                    animal: activeAvatars[controller.turn],
                                     stackValue: 1,
                                     isSelectable: true,
                                     size: 30,
@@ -3213,9 +3346,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         height: 46,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: controller.turn == 0
-                                ? const Color(0xFF56AFC1)
-                                : const Color(0xFFE57C38),
+                            backgroundColor: _throwButtonColor(controller.turn),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(26),
                               side: BorderSide(
@@ -3331,7 +3462,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                    // 12b. Private Friend Room Waiting Modal
+                    // 12b. Private Friend Room Waiting Modal (2-4 Players)
                     if (controller.waitingForOpponent &&
                         controller.isPrivateRoom &&
                         !controller.isGameOver)
@@ -3342,7 +3473,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                             child: SingleChildScrollView(
                               child: ConstrainedBox(
                                 constraints:
-                                    const BoxConstraints(maxWidth: 380),
+                                    const BoxConstraints(maxWidth: 390),
                                 child: Card(
                                   color: const Color(0xFF243442),
                                   margin: const EdgeInsets.all(16),
@@ -3354,27 +3485,40 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(Icons.link,
-                                            color: Colors.cyanAccent, size: 38),
+                                        Icon(
+                                          controller.maxPlayers > 2
+                                              ? Icons.groups
+                                              : Icons.link,
+                                          color: Colors.cyanAccent,
+                                          size: 36,
+                                        ),
                                         const SizedBox(height: 8),
-                                        const Text(
-                                          "Waiting for Friend...",
-                                          style: TextStyle(
+                                        Text(
+                                          controller.maxPlayers > 2
+                                              ? "Waiting for Friends (${max(1, controller.waitingRoomPlayers.length)}/${controller.maxPlayers})..."
+                                              : "Waiting for Friend...",
+                                          style: const TextStyle(
                                             color: Colors.white,
-                                            fontSize: 19,
+                                            fontSize: 18.5,
                                             fontWeight: FontWeight.bold,
                                           ),
                                           textAlign: TextAlign.center,
                                         ),
                                         const SizedBox(height: 6),
-                                        const Text(
-                                          "Share this room code or invite link so your friend can join directly:",
-                                          style: TextStyle(
+                                        Text(
+                                          controller.maxPlayers > 2
+                                              ? "Share this room code or invite link so up to ${controller.maxPlayers} players can join:"
+                                              : "Share this room code or invite link so your friend can join directly:",
+                                          style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 12.5,
                                           ),
                                           textAlign: TextAlign.center,
                                         ),
+                                        if (controller.maxPlayers > 2) ...[
+                                          const SizedBox(height: 12),
+                                          _buildWaitingRoomRoster(controller),
+                                        ],
                                         const SizedBox(height: 14),
                                         Container(
                                           width: double.infinity,
@@ -3490,15 +3634,64 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             ),
                                           ],
                                         ),
+                                        if (controller.canStartWaitingRoom) ...[
+                                          const SizedBox(height: 10),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: ElevatedButton.icon(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                    const Color(0xFF56AFC1),
+                                                foregroundColor: Colors.white,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 11,
+                                                ),
+                                              ),
+                                              icon: const Icon(Icons.play_arrow,
+                                                  size: 20),
+                                              label: Text(
+                                                "START NOW (${controller.waitingRoomPlayers.length} PLAYERS)",
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              onPressed: () {
+                                                SoundService.instance
+                                                    .play("tap");
+                                                controller
+                                                    .onSendMultiplayerAction
+                                                    ?.call({
+                                                  "type": "START_MATCH",
+                                                });
+                                              },
+                                            ),
+                                          ),
+                                        ] else if (controller.maxPlayers > 2 &&
+                                            controller.myPlayerIndex !=
+                                                controller.hostSeat) ...[
+                                          const SizedBox(height: 10),
+                                          const Text(
+                                            "Auto-starts when full, or when the host starts early.",
+                                            style: TextStyle(
+                                              color: Colors.white60,
+                                              fontSize: 11.5,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
                                         const SizedBox(height: 10),
                                         TextButton(
                                           onPressed: () {
                                             _intentionalExit = true;
                                             Navigator.pop(context);
                                           },
-                                          child: const Text(
-                                            "Cancel Room",
-                                            style: TextStyle(
+                                          child: Text(
+                                            controller.myPlayerIndex ==
+                                                    controller.hostSeat
+                                                ? "Cancel Room"
+                                                : "Leave Room",
+                                            style: const TextStyle(
                                                 color: Colors.redAccent),
                                           ),
                                         ),
@@ -3556,6 +3749,15 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                           ),
                                           textAlign: TextAlign.center,
                                         ),
+                                        if (isMultiParty &&
+                                            !controller
+                                                .endedWithoutCompletion) ...[
+                                          const SizedBox(height: 12),
+                                          _buildPartyStandings(
+                                            controller,
+                                            activeAvatars,
+                                          ),
+                                        ],
                                         if (!controller
                                                 .endedWithoutCompletion &&
                                             (controller.lastAwardedCoins > 0 ||
@@ -3612,9 +3814,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             !controller
                                                 .myRematchRequested) ...[
                                           const SizedBox(height: 10),
-                                          const Text(
-                                            "Opponent wants a rematch!",
-                                            style: TextStyle(
+                                          Text(
+                                            isMultiParty
+                                                ? "${controller.rematchRequestedSeats.length}/${controller.rematchNeededCount} players want a rematch!"
+                                                : "Opponent wants a rematch!",
+                                            style: const TextStyle(
                                               color: Colors.greenAccent,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -3624,9 +3828,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                         if (controller.isMultiplayer &&
                                             controller.myRematchRequested) ...[
                                           const SizedBox(height: 10),
-                                          const Text(
-                                            "Waiting for opponent to accept rematch...",
-                                            style: TextStyle(
+                                          Text(
+                                            isMultiParty
+                                                ? "Waiting for others (${controller.rematchRequestedSeats.length}/${controller.rematchNeededCount} ready)..."
+                                                : "Waiting for opponent to accept rematch...",
+                                            style: const TextStyle(
                                               color: Colors.cyanAccent,
                                               fontSize: 12.5,
                                             ),
@@ -3635,7 +3841,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                         ],
                                         if (controller.isMultiplayer &&
                                             controller
-                                                .opponentDeclinedRematch) ...[
+                                                .opponentDeclinedRematch &&
+                                            !isMultiParty) ...[
                                           const SizedBox(height: 10),
                                           const Text(
                                             "Opponent left the room.",
@@ -3678,8 +3885,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                             if (controller.isMultiplayer &&
                                                 !controller
                                                     .endedWithoutCompletion &&
-                                                !controller
-                                                    .opponentDeclinedRematch)
+                                                (!controller
+                                                        .opponentDeclinedRematch ||
+                                                    isMultiParty))
                                               ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
                                                   backgroundColor:
@@ -3788,22 +3996,434 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         }
         return "Match ended early. No online win counted.";
       }
-      final winIdx = controller.winnerIndex ??
-          (controller.players[0].hasWon(targetScore: controller.targetScore)
-              ? 0
-              : 1);
+      int winIdx = controller.winnerIndex ?? -1;
+      if (winIdx < 0 || winIdx >= controller.playerCount) {
+        winIdx = controller.players
+            .indexWhere((p) => p.hasWon(targetScore: controller.targetScore));
+        if (winIdx < 0) winIdx = 0;
+      }
       return winIdx == controller.myPlayerIndex
           ? "Congratulations, you won!"
-          : "${winIdx == 0 ? controller.p1Name : controller.p2Name} wins!";
+          : "${controller.getPlayerName(winIdx)} wins!";
     }
-    if (controller.isComputerPlaying) {
-      return controller.players[0].hasWon(targetScore: controller.targetScore)
+    int winIdx = controller.winnerIndex ?? -1;
+    if (winIdx < 0 || winIdx >= controller.playerCount) {
+      winIdx = controller.players
+          .indexWhere((p) => p.hasWon(targetScore: controller.targetScore));
+      if (winIdx < 0) winIdx = 0;
+    }
+    if (controller.isSingleHumanVsAi) {
+      return winIdx == 0
           ? "Congratulations, you won!"
-          : "${controller.p2Name} wins!";
+          : "${controller.getPlayerName(winIdx)} wins!";
     }
-    return controller.players[0].hasWon(targetScore: controller.targetScore)
-        ? "${controller.p1Name} Wins!"
-        : "${controller.p2Name} Wins!";
+    return "${controller.getPlayerName(winIdx)} Wins!";
+  }
+
+  Color _throwButtonColor(int turnIdx) {
+    const colors = [
+      Color(0xFF56AFC1), // P1 Cyan
+      Color(0xFFE57C38), // P2 Orange
+      Color(0xFF1F9D74), // P3 Emerald
+      Color(0xFF8B5CF6), // P4 Purple
+    ];
+    return colors[turnIdx % colors.length];
+  }
+
+  Widget _buildMultiPlayerTopHud({
+    required BuildContext context,
+    required GameController controller,
+    required List<String> activeAvatars,
+    required bool twoRowLayout,
+    required bool compactHeight,
+  }) {
+    Widget cardFor(int idx) {
+      final shop = Shop.instance;
+      final accent = kPlayerSeatColors[idx % kPlayerSeatColors.length];
+      final bool isTurn = controller.turn == idx && !controller.isGameOver;
+      final bool eliminated = controller.isPlayerEliminated(idx);
+      final bool isBot = controller.isSeatBot(idx);
+      final bool isMe =
+          controller.isMultiplayer && idx == controller.myPlayerIndex;
+      final int score = controller.players[idx].score;
+      final int remaining = max(
+        0,
+        controller.targetScore - controller.players[idx].numPieces,
+      );
+      final double avatarSize = compactHeight ? 22.0 : 26.0;
+      final double iconSize = compactHeight ? 10.5 : 12.0;
+
+      return Expanded(
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: eliminated ? 0.36 : (isTurn ? 1.0 : 0.62),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF17222B).withValues(alpha: 0.90),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isTurn ? accent : accent.withValues(alpha: 0.35),
+                width: isTurn ? 2.0 : 1.0,
+              ),
+              boxShadow: isTurn
+                  ? [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.38),
+                        blurRadius: 7,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                GestureDetector(
+                  onTap: () => showAnimalSplashPreviewDialog(
+                    context,
+                    animalId: activeAvatars[idx],
+                    allowActions: false,
+                  ),
+                  child: Image.asset(
+                    shop.getIconImagePath(activeAvatars[idx]),
+                    width: avatarSize,
+                    height: avatarSize,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.pets,
+                      color: accent,
+                      size: avatarSize * 0.8,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            margin: const EdgeInsets.only(right: 4),
+                            decoration: BoxDecoration(
+                              color: eliminated ? Colors.white38 : accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              isMe
+                                  ? "${controller.getPlayerName(idx)} (You)"
+                                  : controller.getPlayerName(idx),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: compactHeight ? 10.5 : 11.5,
+                                fontWeight: FontWeight.bold,
+                                height: 1.1,
+                                decoration: eliminated
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          if (eliminated)
+                            const Text(
+                              "LEFT",
+                              style: TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            )
+                          else if (isBot)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 3.5,
+                                vertical: 0.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                "AI",
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 1.5),
+                      SizedBox(
+                        height: iconSize + 1,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ...List.generate(
+                                score,
+                                (_) => Icon(
+                                  Icons.star,
+                                  color: Colors.amber,
+                                  size: iconSize,
+                                ),
+                              ),
+                              ...List.generate(
+                                remaining,
+                                (_) => Padding(
+                                  padding: const EdgeInsets.only(right: 1),
+                                  child: Image.asset(
+                                    shop.getImagePath(activeAvatars[idx], 1),
+                                    width: iconSize,
+                                    height: iconSize,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+                              if (score == 0 && remaining == 0)
+                                Text(
+                                  "On board",
+                                  style: TextStyle(
+                                    color: accent.withValues(alpha: 0.85),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (!twoRowLayout) {
+      return Row(
+        children: [
+          for (int i = 0; i < controller.playerCount; i++) ...[
+            if (i > 0) const SizedBox(width: 5),
+            cardFor(i),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              cardFor(0),
+              const SizedBox(width: 4),
+              cardFor(1),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: Row(
+            children: [
+              cardFor(2),
+              if (controller.playerCount >= 4) ...[
+                const SizedBox(width: 4),
+                cardFor(3),
+              ] else
+                const Spacer(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWaitingRoomRoster(GameController controller) {
+    final shop = Shop.instance;
+    final joined = controller.waitingRoomPlayers;
+    return Column(
+      children: List.generate(controller.maxPlayers, (seatIdx) {
+        final accent = kPlayerSeatColors[seatIdx % kPlayerSeatColors.length];
+        Map<String, dynamic>? occupant;
+        for (final entry in joined) {
+          if ((entry["seat"] as num?)?.toInt() == seatIdx) {
+            occupant = entry;
+            break;
+          }
+        }
+        final bool occupied = occupant != null;
+        final String name = occupied
+            ? (occupant["name"] ?? "Player ${seatIdx + 1}").toString()
+            : "Open seat...";
+        final String avatar = occupied
+            ? (occupant["avatar"] ?? GameController.fallbackAvatars[seatIdx])
+                .toString()
+            : GameController.fallbackAvatars[seatIdx];
+        final bool isMe = occupied && seatIdx == controller.myPlayerIndex;
+        final bool isHost = occupied && seatIdx == controller.hostSeat;
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: occupied
+                ? const Color(0xFF1A2833)
+                : const Color(0xFF152028).withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: occupied
+                  ? accent.withValues(alpha: 0.65)
+                  : Colors.white12,
+            ),
+          ),
+          child: Row(
+            children: [
+              if (occupied)
+                Image.asset(
+                  shop.getIconImagePath(avatar),
+                  width: 22,
+                  height: 22,
+                  errorBuilder: (_, _, _) =>
+                      Icon(Icons.pets, color: accent, size: 18),
+                )
+              else
+                const Icon(Icons.person_outline,
+                    color: Colors.white30, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isMe ? "$name (You)" : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: occupied ? Colors.white : Colors.white38,
+                    fontSize: 12.5,
+                    fontWeight: occupied ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ),
+              if (isHost)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.amberAccent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: Colors.amberAccent.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: const Text(
+                    "HOST",
+                    style: TextStyle(
+                      color: Colors.amberAccent,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildPartyStandings(
+    GameController controller,
+    List<String> activeAvatars,
+  ) {
+    final shop = Shop.instance;
+    final indices = List.generate(controller.playerCount, (i) => i);
+    indices.sort((a, b) {
+      if (a == controller.winnerIndex) return -1;
+      if (b == controller.winnerIndex) return 1;
+      final scoreCmp =
+          controller.players[b].score.compareTo(controller.players[a].score);
+      if (scoreCmp != 0) return scoreCmp;
+      return a.compareTo(b);
+    });
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C2936),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        children: indices.asMap().entries.map((entry) {
+          final rank = entry.key + 1;
+          final pIdx = entry.value;
+          final accent = kPlayerSeatColors[pIdx % kPlayerSeatColors.length];
+          final bool isWinner = pIdx == controller.winnerIndex;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2.5),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: isWinner
+                      ? const Icon(Icons.emoji_events,
+                          color: Colors.amberAccent, size: 16)
+                      : Text(
+                          "#$rank",
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+                Image.asset(
+                  shop.getIconImagePath(activeAvatars[pIdx]),
+                  width: 20,
+                  height: 20,
+                  errorBuilder: (_, _, _) =>
+                      Icon(Icons.pets, color: accent, size: 16),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    controller.getPlayerName(pIdx),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isWinner ? Colors.amberAccent : Colors.white,
+                      fontSize: 12.5,
+                      fontWeight:
+                          isWinner ? FontWeight.bold : FontWeight.w500,
+                    ),
+                  ),
+                ),
+                Text(
+                  "${controller.players[pIdx].score}/${controller.targetScore}",
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
   }
 
   Widget _buildPlayerBarInner({
@@ -4013,14 +4633,41 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildTurnTimerBar(int secsLeft, int totalSecs) {
+  Widget _buildTurnTimerBar(
+    int secsLeft,
+    int totalSecs, {
+    String? activeLabel,
+    Color? accentColor,
+  }) {
     final ratio = totalSecs > 0 ? (secsLeft / totalSecs).clamp(0.0, 1.0) : 0.0;
     final Color barColor = secsLeft <= 7
         ? Colors.redAccent
-        : (secsLeft <= 15 ? Colors.amberAccent : Colors.cyanAccent);
+        : (secsLeft <= 15
+            ? Colors.amberAccent
+            : (accentColor ?? Colors.cyanAccent));
 
     return Row(
       children: [
+        if (activeLabel != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              activeLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: accentColor ?? Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -4341,7 +4988,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         controller.myPlayerIndex < 0 ? "auto" : "${controller.myPlayerIndex}";
 
     final wsUrl = getWsUrl(
-      "/api/ws/game?room=$room&playerIndex=$pIndexParam&playerId=$playerId&name=$name&avatar=$avatar&mode=$mode&targetScore=${controller.targetScore}&clientVersion=${GameController.appVersion}",
+      "/api/ws/game?room=$room&playerIndex=$pIndexParam&playerId=$playerId&name=$name&avatar=$avatar&mode=$mode&targetScore=${controller.targetScore}&maxPlayers=${controller.maxPlayers}&clientVersion=${GameController.appVersion}",
     );
 
     try {
@@ -4389,8 +5036,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             if (_isReconnectingSelf) {
               setState(() => _isReconnectingSelf = false);
             }
+            final rawLobbyPlayers = data["players"] as List?;
+            final lobbyPlayers = rawLobbyPlayers
+                ?.whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList();
             controller.setWaitingForOpponentState(
               assignedIndex: (data["assignedIndex"] as num?)?.toInt(),
+              roomMaxPlayers: (data["maxPlayers"] as num?)?.toInt(),
+              hostSeatIndex: (data["hostSeat"] as num?)?.toInt(),
+              playersList: lobbyPlayers,
             );
             return;
           }
@@ -4400,26 +5055,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             if (_isReconnectingSelf) {
               setState(() => _isReconnectingSelf = false);
             }
-            if (data["assignedIndex"] != null) {
-              controller.myPlayerIndex = (data["assignedIndex"] as num).toInt();
-            }
-
-            final players = data["players"] as List;
-            final p1Profile = players[0] as Map<String, dynamic>;
-            final p2Profile = players[1] as Map<String, dynamic>;
-            controller.p1Name = (p1Profile["name"] ?? "Player 1").toString();
-            controller.p2Name = (p2Profile["name"] ?? "Player 2").toString();
-
-            String p1Avatar = (p1Profile["avatar"] ?? "Seal").toString();
-            String p2Avatar = (p2Profile["avatar"] ?? "Penguin").toString();
-
-            if (p1Avatar.toLowerCase() == p2Avatar.toLowerCase()) {
-              p2Avatar =
-                  (p1Avatar.toLowerCase() == "penguin") ? "Seal" : "Penguin";
-            }
-
-            shop.changeAvatar(0, p1Avatar);
-            shop.changeAvatar(1, p2Avatar);
+            final players = (data["players"] as List?) ?? const [];
+            controller.applyOnlinePlayers(
+              players,
+              assignedIndex: (data["assignedIndex"] as num?)?.toInt(),
+              roomMaxPlayers: (data["maxPlayers"] as num?)?.toInt(),
+            );
+            _precacheBoardSprites(controller.getActiveAvatars());
             controller.waitingForOpponent = false;
             controller.setReconnectStatus(false, 0);
             controller.syncMultiplayerState(
@@ -4441,11 +5083,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             return;
           }
 
+          if (type == "player_eliminated") {
+            _reconnectGraceTimer?.cancel();
+            controller.setReconnectStatus(false, 0);
+            final pIdx = (data["playerIndex"] as num?)?.toInt() ?? 0;
+            final pName = (data["playerName"] ??
+                    controller.getPlayerName(pIdx))
+                .toString();
+            final reason = (data["reason"] ?? "").toString();
+            final msg = reason == "timeout"
+                ? "$pName timed out twice and was removed — match continues!"
+                : "$pName left the match — game continues!";
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(msg)),
+            );
+            if (data["state"] is Map<String, dynamic>) {
+              controller.syncMultiplayerState(
+                data["state"] as Map<String, dynamic>,
+              );
+            }
+            return;
+          }
+
           if (type == "turn_timeout") {
             final pIdx = (data["playerIndex"] as num?)?.toInt() ?? 0;
+            final pName = (data["playerName"] ??
+                    controller.getPlayerName(pIdx))
+                .toString();
             final who = pIdx == controller.myPlayerIndex
                 ? "Your turn timed out!"
-                : "Opponent's turn timed out!";
+                : (controller.playerCount > 2
+                    ? "$pName's turn timed out!"
+                    : "Opponent's turn timed out!");
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text("$who Turn passed.")),
             );
@@ -4474,7 +5143,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
           if (type == "opponent_reconnecting") {
             final grace = (data["graceSeconds"] as num?)?.toInt() ?? 25;
-            controller.setReconnectStatus(true, grace);
+            final rawName = data["playerName"]?.toString();
+            final displayWho = controller.playerCount > 2 &&
+                    rawName != null &&
+                    rawName.isNotEmpty
+                ? rawName
+                : null;
+            controller.setReconnectStatus(true, grace, playerName: displayWho);
             _reconnectGraceTimer?.cancel();
             _reconnectGraceTimer =
                 Timer.periodic(const Duration(seconds: 1), (t) {
@@ -4483,7 +5158,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 return;
               }
               final next = max(0, controller.reconnectSecondsLeft - 1);
-              controller.setReconnectStatus(true, next);
+              controller.setReconnectStatus(
+                true,
+                next,
+                playerName: controller.reconnectingPlayerName,
+              );
             });
             return;
           }
@@ -4491,10 +5170,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           if (type == "opponent_reconnected") {
             _reconnectGraceTimer?.cancel();
             controller.setReconnectStatus(false, 0);
+            final rawName = data["playerName"]?.toString();
+            final who = controller.playerCount > 2 &&
+                    rawName != null &&
+                    rawName.isNotEmpty
+                ? rawName
+                : "Opponent";
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text("Opponent reconnected!"),
-                duration: Duration(seconds: 2),
+              SnackBar(
+                content: Text("$who reconnected!"),
+                duration: const Duration(seconds: 2),
               ),
             );
             if (data["state"] != null) {
@@ -4507,8 +5192,17 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
           if (type == "rematch_requested") {
             final pIdx = (data["playerIndex"] as num?)?.toInt() ?? -1;
+            final rawReady = data["readySeats"] as List?;
+            final readySet = rawReady
+                ?.map((e) => (e as num).toInt())
+                .toSet();
+            final needed = (data["neededCount"] as num?)?.toInt();
+            controller.setOpponentRematchRequested(
+              playerIndex: pIdx >= 0 ? pIdx : null,
+              readySeats: readySet,
+              neededCount: needed,
+            );
             if (pIdx != controller.myPlayerIndex) {
-              controller.setOpponentRematchRequested();
               SoundService.instance.play("match");
             }
             return;
@@ -4522,6 +5216,15 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           if (type == "rematch_started") {
             final st = data["state"] as Map<String, dynamic>;
             final startTurn = (st["turn"] as num?)?.toInt() ?? 0;
+            final players = data["players"] as List?;
+            if (players != null && players.isNotEmpty) {
+              controller.applyOnlinePlayers(
+                players,
+                assignedIndex: (data["assignedIndex"] as num?)?.toInt(),
+                roomMaxPlayers: (data["maxPlayers"] as num?)?.toInt(),
+              );
+              _precacheBoardSprites(controller.getActiveAvatars());
+            }
             controller.resetGame(startingTurn: startTurn);
             controller.syncMultiplayerState(st);
             SoundService.instance.play("bonus", haptic: true);
@@ -4586,13 +5289,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
 
     while (_stateQueue.isNotEmpty && mounted) {
       final stateToProcess = _stateQueue.removeAt(0);
-      final oppIdx = (controller.myPlayerIndex + 1) % 2;
+      final activeTurn = controller.turn;
       final oldRollsLength = controller.board.rollIndex;
       final newRolls = (stateToProcess["rollsLeft"] as List?) ?? [];
       final lastMove = stateToProcess["lastMove"] as Map<String, dynamic>?;
 
-      // 1. If opponent rolled sticks, animate opponent roll + landed reveal
-      if (controller.turn == oppIdx &&
+      // 1. If another player rolled sticks, animate their roll + landed reveal
+      if (activeTurn != controller.myPlayerIndex &&
           newRolls.length > oldRollsLength &&
           lastMove == null) {
         final newRollVal = controller.getRollValue(newRolls.last.toString());
@@ -4600,8 +5303,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           inProgress: true,
           showResult: false,
           rollValue: newRollVal,
-          status:
-              "${oppIdx == 0 ? controller.p1Name : controller.p2Name} is throwing...",
+          status: "${controller.getPlayerName(activeTurn)} is throwing...",
         );
         SoundService.instance.play("throw");
 
@@ -4629,9 +5331,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         );
       }
 
-      // 2. If opponent moved a piece, animate along the exact server-reported lastMove path!
+      // 2. If another player moved a piece, animate along the exact server-reported lastMove path!
+      final movePlayer = (lastMove?["playerIndex"] as num?)?.toInt();
       if (lastMove != null &&
-          (lastMove["playerIndex"] as num?)?.toInt() == oppIdx) {
+          movePlayer != null &&
+          movePlayer != controller.myPlayerIndex) {
         await controller.animateOpponentMoveFromState(stateToProcess);
         if (!mounted) break;
       }
@@ -4655,7 +5359,9 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           title: const Text("Exit game?", style: TextStyle(color: Colors.white)),
           content: Text(
             isOnlineActive
-                ? "Leaving now will end this online match early (no win will be counted)."
+                ? (controller.playerCount > 2
+                    ? "Leaving now will remove your pieces and let the remaining players continue."
+                    : "Leaving now will end this online match early (no win will be counted).")
                 : (controller.isAsyncMatch
                     ? "Your turn-based match is saved on the server. You can resume anytime from the Async tab!"
                     : "The current game progress will be lost."),

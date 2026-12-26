@@ -1,15 +1,25 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../domain/computer.dart';
+import '../domain/game_controller.dart';
 import '../domain/shop.dart';
 import 'animal_preview_dialog.dart';
+
+const List<Color> kPlayerSeatColors = [
+  Color(0xFF38BDF8), // P1 Cyan
+  Color(0xFFFB923C), // P2 Orange
+  Color(0xFF34D399), // P3 Emerald
+  Color(0xFFC084FC), // P4 Orchid Purple
+];
 
 class SinglePlayerSetupResult {
   final AiDifficulty difficulty;
   final int targetScore;
+  final int playerCount;
   const SinglePlayerSetupResult({
     required this.difficulty,
     required this.targetScore,
+    this.playerCount = 2,
   });
 }
 
@@ -18,13 +28,74 @@ class LocalTwoPlayerSetupResult {
   final String p2Name;
   final int targetScore;
   final bool allowUndo;
+  final int playerCount;
+  final List<String> playerNames;
+  final List<bool> isBots;
+  final List<String> avatars;
+  final AiDifficulty aiDifficulty;
 
   const LocalTwoPlayerSetupResult({
     required this.p1Name,
     required this.p2Name,
     required this.targetScore,
     required this.allowUndo,
+    this.playerCount = 2,
+    this.playerNames = const ["Player 1", "Player 2"],
+    this.isBots = const [false, false],
+    this.avatars = const ["Seal", "Penguin"],
+    this.aiDifficulty = AiDifficulty.normal,
   });
+}
+
+Widget _playerCountSelector({
+  required int playerCount,
+  required ValueChanged<int> onChanged,
+  List<String> labels = const ["2P (1v1)", "3P FFA", "4P FFA"],
+}) {
+  Widget pill(String label, int val, Color activeBg, Color activeFg) {
+    final selected = playerCount == val;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => onChanged(val),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? activeBg : const Color(0xFF1B2731),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? activeBg : Colors.white24,
+              width: selected ? 1.8 : 1,
+            ),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: selected ? activeFg : Colors.white70,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  return Row(
+    children: [
+      pill(labels[0], 2, const Color(0xFF56AFC1), Colors.white),
+      const SizedBox(width: 6),
+      pill(labels[1], 3, const Color(0xFF34D399), const Color(0xFF0E231D)),
+      const SizedBox(width: 6),
+      pill(labels[2], 4, const Color(0xFFC084FC), const Color(0xFF1F1131)),
+    ],
+  );
 }
 
 Widget _matchLengthSelector({
@@ -81,6 +152,7 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
   final shop = Shop.instance;
   AiDifficulty selectedDiff = shop.getPreferredAiDifficulty();
   int targetScore = 4;
+  int playerCount = 2;
 
   return showDialog<SinglePlayerSetupResult>(
     context: context,
@@ -91,6 +163,8 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
           final unlocked =
               rawUnlocked.isNotEmpty ? rawUnlocked : const ["Seal", "Penguin"];
           final selected = shop.getSelectedAnimals();
+          final activeAvatars =
+              GameController.resolveDistinctAvatars(selected, playerCount);
           final screenWidth = MediaQuery.of(ctx).size.width;
           final screenHeight = MediaQuery.of(ctx).size.height;
 
@@ -123,13 +197,40 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
             content: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: min(screenWidth - 48, 380),
-                maxHeight: screenHeight * 0.65,
+                maxHeight: screenHeight * 0.68,
               ),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text(
+                      "PLAYERS (FREE-FOR-ALL)",
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _playerCountSelector(
+                      playerCount: playerCount,
+                      onChanged: (v) => setDialogState(() => playerCount = v),
+                      labels: const ["1v1 (2P)", "3P FFA", "4P FFA"],
+                    ),
+                    if (playerCount > 2) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        "You vs ${playerCount - 1} AI rivals • +${playerCount - 2} bonus win coins!",
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
                     const Text(
                       "AI DIFFICULTY",
                       style: TextStyle(
@@ -235,13 +336,13 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
                             child: GestureDetector(
                               onTap: () => showAnimalSplashPreviewDialog(
                                 ctx,
-                                animalId: selected[0],
+                                animalId: activeAvatars[0],
                                 onChanged: () => setDialogState(() {}),
                               ),
                               child: MouseRegion(
                                 cursor: SystemMouseCursors.click,
                                 child: Image.asset(
-                                  shop.getIconImagePath(selected[0]),
+                                  shop.getIconImagePath(activeAvatars[0]),
                                   width: 28,
                                   height: 28,
                                   errorBuilder: (_, _, _) =>
@@ -253,12 +354,14 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              "You: ${selected[0]}",
+                              playerCount > 2
+                                  ? "You: ${activeAvatars[0]} vs ${activeAvatars.sublist(1).join(', ')}"
+                                  : "You: ${activeAvatars[0]}",
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white70,
-                                fontSize: 12.5,
+                                fontSize: 12,
                               ),
                             ),
                           ),
@@ -305,6 +408,7 @@ Future<SinglePlayerSetupResult?> showSinglePlayerSetupDialog(
                     SinglePlayerSetupResult(
                       difficulty: selectedDiff,
                       targetScore: targetScore,
+                      playerCount: playerCount,
                     ),
                   );
                 },
@@ -325,8 +429,17 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
   BuildContext context,
 ) {
   final shop = Shop.instance;
-  final p1Ctrl = TextEditingController(text: "Player 1");
-  final p2Ctrl = TextEditingController(text: "Player 2");
+  final nameCtrls = List.generate(
+    4,
+    (i) => TextEditingController(text: "Player ${i + 1}"),
+  );
+  int playerCount = 2;
+  final List<bool> isBots = [false, false, false, false];
+  AiDifficulty aiDifficulty = shop.getPreferredAiDifficulty();
+  final List<String> seatAvatars = GameController.resolveDistinctAvatars(
+    shop.getSelectedAnimals(),
+    4,
+  );
   int targetScore = 4;
   bool allowUndo = true;
 
@@ -336,18 +449,32 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
       return StatefulBuilder(
         builder: (ctx, setDialogState) {
           final rawUnlocked = shop.getUnlockedAvatars();
-          final unlocked =
-              rawUnlocked.isNotEmpty ? rawUnlocked : const ["Seal", "Penguin"];
-          final selected = shop.getSelectedAnimals();
+          final List<String> pool = [
+            ...(rawUnlocked.isNotEmpty
+                ? rawUnlocked
+                : const ["Seal", "Penguin"]),
+          ];
+          if (playerCount > 2) {
+            for (final guest in const ["Seal", "Penguin", "Rabbit", "Bird"]) {
+              if (!pool.contains(guest)) {
+                pool.add(guest);
+              }
+            }
+          }
+          final bool anyBot = isBots.take(playerCount).any((b) => b);
           final screenWidth = MediaQuery.of(ctx).size.width;
           final screenHeight = MediaQuery.of(ctx).size.height;
+          final bool compact = screenWidth < 370;
 
           Widget avatarPicker(int playerIdx, Color accent) {
-            final current = unlocked.contains(selected[playerIdx])
-                ? selected[playerIdx]
-                : unlocked.first;
+            final current = pool.contains(seatAvatars[playerIdx])
+                ? seatAvatars[playerIdx]
+                : pool[playerIdx % pool.length];
             return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 5 : 7,
+                vertical: 2,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFF1B2731),
                 borderRadius: BorderRadius.circular(10),
@@ -359,7 +486,8 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                 dropdownColor: const Color(0xFF1B2731),
                 underline: const SizedBox.shrink(),
                 iconEnabledColor: accent,
-                selectedItemBuilder: (_) => unlocked.map((animal) {
+                iconSize: compact ? 18 : 22,
+                selectedItemBuilder: (_) => pool.map((animal) {
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -370,23 +498,25 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                         errorBuilder: (_, _, _) =>
                             const Icon(Icons.pets, size: 18),
                       ),
-                      const SizedBox(width: 4),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 62),
-                        child: Text(
-                          animal,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                      if (!compact) ...[
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 54),
+                          child: Text(
+                            shop.getAnimalDisplayName(animal),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   );
                 }).toList(),
-                items: unlocked.map((animal) {
+                items: pool.map((animal) {
                   return DropdownMenuItem(
                     value: animal,
                     child: Row(
@@ -401,7 +531,7 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          animal,
+                          shop.getAnimalDisplayName(animal),
                           style: TextStyle(color: accent, fontSize: 13),
                         ),
                       ],
@@ -410,15 +540,101 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                 }).toList(),
                 onChanged: (val) async {
                   if (val == null) return;
-                  final otherIdx = (playerIdx + 1) % 2;
-                  if (selected[otherIdx] == val) {
-                    shop.switchAvatars();
-                  } else {
-                    shop.changeAvatar(playerIdx, val);
+                  final prev = seatAvatars[playerIdx];
+                  final existingIdx = seatAvatars.indexOf(val);
+                  if (existingIdx != -1 && existingIdx != playerIdx) {
+                    seatAvatars[existingIdx] = prev;
                   }
-                  await shop.saveAvatars();
+                  seatAvatars[playerIdx] = val;
+                  if (playerCount == 2 &&
+                      shop.isUnlocked(seatAvatars[0]) &&
+                      shop.isUnlocked(seatAvatars[1])) {
+                    shop.changeAvatar(0, seatAvatars[0]);
+                    shop.changeAvatar(1, seatAvatars[1]);
+                    await shop.saveAvatars();
+                  }
                   setDialogState(() {});
                 },
+              ),
+            );
+          }
+
+          Widget seatRow(int idx) {
+            final accent = kPlayerSeatColors[idx % kPlayerSeatColors.length];
+            final isBot = isBots[idx];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: nameCtrls[idx],
+                      maxLength: 14,
+                      style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: isBot
+                            ? "Player ${idx + 1} (AI)"
+                            : "Player ${idx + 1}",
+                        labelStyle: TextStyle(color: accent, fontSize: 12),
+                        counterText: "",
+                      ),
+                    ),
+                  ),
+                  if (idx > 0) ...[
+                    const SizedBox(width: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        setDialogState(() {
+                          final next = !isBots[idx];
+                          isBots[idx] = next;
+                          final cur = nameCtrls[idx].text.trim();
+                          if (next && cur == "Player ${idx + 1}") {
+                            nameCtrls[idx].text = "Bot $idx";
+                          } else if (!next && cur == "Bot $idx") {
+                            nameCtrls[idx].text = "Player ${idx + 1}";
+                          }
+                        });
+                      },
+                      child: Container(
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        decoration: BoxDecoration(
+                          color: isBot
+                              ? accent.withValues(alpha: 0.22)
+                              : const Color(0xFF1B2731),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: isBot ? accent : Colors.white24,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isBot ? Icons.smart_toy : Icons.person,
+                              size: 14,
+                              color: isBot ? accent : Colors.white70,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              isBot ? "AI" : "P",
+                              style: TextStyle(
+                                color: isBot ? accent : Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  avatarPicker(idx, accent),
+                ],
               ),
             );
           }
@@ -426,12 +642,12 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
           return AlertDialog(
             backgroundColor: const Color(0xFF243442),
             insetPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
             ),
             titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
-            contentPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+            contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             title: const Row(
               children: [
                 Icon(Icons.people, color: Colors.amberAccent),
@@ -451,58 +667,89 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
             ),
             content: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: min(screenWidth - 48, 380),
-                maxHeight: screenHeight * 0.65,
+                maxWidth: min(screenWidth - 40, 400),
+                maxHeight: screenHeight * 0.68,
               ),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: p1Ctrl,
-                            maxLength: 14,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 14),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              labelText: "Player 1",
-                              labelStyle: TextStyle(color: Colors.cyanAccent),
-                              counterText: "",
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        avatarPicker(0, Colors.cyanAccent),
-                      ],
+                    const Text(
+                      "PLAYERS (FREE-FOR-ALL)",
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _playerCountSelector(
+                      playerCount: playerCount,
+                      onChanged: (v) => setDialogState(() => playerCount = v),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: p2Ctrl,
-                            maxLength: 14,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 14),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              labelText: "Player 2",
-                              labelStyle: TextStyle(color: Colors.orangeAccent),
-                              counterText: "",
-                            ),
-                          ),
+                    for (int i = 0; i < playerCount; i++) seatRow(i),
+                    if (anyBot) ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        "BOT DIFFICULTY",
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.1,
                         ),
-                        const SizedBox(width: 8),
-                        avatarPicker(1, Colors.orangeAccent),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: AiDifficulty.values.map((diff) {
+                          final sel = aiDifficulty == diff;
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right: diff == AiDifficulty.hard ? 0 : 6,
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(9),
+                                onTap: () =>
+                                    setDialogState(() => aiDifficulty = diff),
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: sel
+                                        ? const Color(0xFF56AFC1)
+                                        : const Color(0xFF1B2731),
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(
+                                      color: sel
+                                          ? const Color(0xFF56AFC1)
+                                          : Colors.white24,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      diff.label,
+                                      style: TextStyle(
+                                        color: sel
+                                            ? Colors.white
+                                            : Colors.white70,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    const SizedBox(height: 4),
                     const Text(
                       "MATCH LENGTH",
                       style: TextStyle(
@@ -517,21 +764,23 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                       targetScore: targetScore,
                       onChanged: (v) => setDialogState(() => targetScore = v),
                     ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      activeThumbColor: Colors.cyanAccent,
-                      title: const Text(
-                        "Allow Undo Move",
-                        style: TextStyle(color: Colors.white, fontSize: 14),
+                    if (!anyBot) ...[
+                      const SizedBox(height: 6),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: Colors.cyanAccent,
+                        title: const Text(
+                          "Allow Undo Move",
+                          style: TextStyle(color: Colors.white, fontSize: 14),
+                        ),
+                        subtitle: const Text(
+                          "Fix accidental taps in casual play",
+                          style: TextStyle(color: Colors.white60, fontSize: 12),
+                        ),
+                        value: allowUndo,
+                        onChanged: (v) => setDialogState(() => allowUndo = v),
                       ),
-                      subtitle: const Text(
-                        "Fix accidental taps in casual play",
-                        style: TextStyle(color: Colors.white60, fontSize: 12),
-                      ),
-                      value: allowUndo,
-                      onChanged: (v) => setDialogState(() => allowUndo = v),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -548,17 +797,25 @@ Future<LocalTwoPlayerSetupResult?> showLocalTwoPlayerSetupDialog(
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
+                  final names = List.generate(playerCount, (i) {
+                    final txt = nameCtrls[i].text.trim();
+                    if (txt.isNotEmpty) return txt;
+                    return isBots[i] ? "Bot $i" : "Player ${i + 1}";
+                  });
+                  final bots = isBots.take(playerCount).toList();
+                  final avatars = seatAvatars.take(playerCount).toList();
                   Navigator.pop(
                     ctx,
                     LocalTwoPlayerSetupResult(
-                      p1Name: p1Ctrl.text.trim().isEmpty
-                          ? "Player 1"
-                          : p1Ctrl.text.trim(),
-                      p2Name: p2Ctrl.text.trim().isEmpty
-                          ? "Player 2"
-                          : p2Ctrl.text.trim(),
+                      p1Name: names[0],
+                      p2Name: names[1],
                       targetScore: targetScore,
-                      allowUndo: allowUndo,
+                      allowUndo: allowUndo && !anyBot,
+                      playerCount: playerCount,
+                      playerNames: names,
+                      isBots: bots,
+                      avatars: avatars,
+                      aiDifficulty: aiDifficulty,
                     ),
                   );
                 },

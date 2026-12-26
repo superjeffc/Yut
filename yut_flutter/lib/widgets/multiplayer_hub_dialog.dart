@@ -31,6 +31,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
 
   final TextEditingController _joinRoomCtrl = TextEditingController();
   int _privateTargetScore = 4;
+  int _privateMaxPlayers = 2;
 
   final TextEditingController _joinAsyncCtrl = TextEditingController();
   bool _loadingAsync = false;
@@ -125,6 +126,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
       privateRoom: true,
       targetPieces: _privateTargetScore,
       startWaiting: true,
+      maxPlayers: _privateMaxPlayers,
     );
     Navigator.pop(context);
     widget.onOpenGameScreen();
@@ -570,10 +572,65 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                 ),
                 const SizedBox(height: 3),
                 const Text(
-                  "Share a 6-letter code or direct link with a friend.",
+                  "Share a 6-letter code or direct link for 2–4 players.",
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
+                Row(
+                  children: [
+                    ...[
+                      ("2P (1v1)", 2, const Color(0xFF56AFC1), Colors.white),
+                      ("3P FFA", 3, const Color(0xFF34D399), const Color(0xFF0E231D)),
+                      ("4P FFA", 4, const Color(0xFFC084FC), const Color(0xFF1F1131)),
+                    ].asMap().entries.map((entry) {
+                      final i = entry.key;
+                      final item = entry.value;
+                      final selected = _privateMaxPlayers == item.$2;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: i == 2 ? 0 : 6),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () =>
+                                setState(() => _privateMaxPlayers = item.$2),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? item.$3
+                                    : const Color(0xFF121C24),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: selected ? item.$3 : Colors.white24,
+                                ),
+                              ),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    item.$1,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      color: selected
+                                          ? item.$4
+                                          : Colors.white70,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     modePill("Standard (4)", 4, const Color(0xFF56AFC1),
