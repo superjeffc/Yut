@@ -3545,7 +3545,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                                                   color: Colors.amberAccent,
                                                   fontSize: 26,
                                                   fontWeight: FontWeight.w900,
-                                                  letterSpacing: 4,
+                                                  letterSpacing: 6,
                                                 ),
                                               ),
                                             ),

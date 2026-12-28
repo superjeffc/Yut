@@ -126,11 +126,22 @@ void main() {
       }
     });
 
+    test('Private room codes are strictly 4 digits with no letters', () {
+      final digitOnly = RegExp(r'^\d{4}$');
+      final generated = <String>{};
+      for (int i = 0; i < 500; i++) {
+        final code = MatchmakingService.generatePrivateRoomCode();
+        expect(digitOnly.hasMatch(code), isTrue, reason: 'Invalid code: $code');
+        generated.add(code);
+      }
+      expect(generated.length, greaterThan(400));
+    });
+
     test('4-player online state sync tracks all seats, eliminations, and seat 3 win',
         () {
       final c = GameController(isComputerPlaying: false);
       c.configureOnlineMatch(
-        roomId: "PARTY4",
+        roomId: "4829",
         playerIndex: 2,
         privateRoom: true,
         targetPieces: 3,
@@ -221,7 +232,7 @@ void main() {
 
         final controller = GameController(isComputerPlaying: false);
         controller.configureOnlineMatch(
-          roomId: "P4TEST",
+          roomId: "4829",
           playerIndex: 0,
           privateRoom: true,
           targetPieces: 4,
@@ -379,6 +390,36 @@ void main() {
       await tester.tap(find.text("4P FFA"));
       await tester.pumpAndSettle();
       expect(find.text("CREATE FRIEND ROOM"), findsOneWidget);
+      expect(
+        find.text("Share a 4-digit code or direct link for 2–4 players."),
+        findsOneWidget,
+      );
+
+      // Verify room code input strips letters, caps at 4 digits, and validates
+      final roomField = find.byType(TextField);
+      await tester.ensureVisible(roomField);
+      await tester.pumpAndSettle();
+      await tester.enterText(roomField, "A0B4C2D99");
+      await tester.pump();
+      expect(find.text("0429"), findsOneWidget);
+
+      // Short code (<4 digits) should be rejected with a SnackBar
+      await tester.enterText(roomField, "123");
+      await tester.pump();
+      await tester.ensureVisible(find.text("JOIN"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("JOIN"));
+      await tester.pump();
+      expect(find.text("Please enter a 4-digit room code."), findsOneWidget);
+      expect(controller.multiplayerRoomId, isNull);
+
+      // Valid 4-digit code (with leading zero) joins the private room
+      await tester.enterText(roomField, "0429");
+      await tester.pump();
+      await tester.tap(find.text("JOIN"));
+      await tester.pumpAndSettle();
+      expect(controller.multiplayerRoomId, "0429");
+      expect(controller.isPrivateRoom, isTrue);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

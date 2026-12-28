@@ -133,10 +133,10 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
   }
 
   void _joinPrivateRoom() {
-    final code = _joinRoomCtrl.text.trim().toUpperCase();
-    if (code.length < 4) {
+    final code = _joinRoomCtrl.text.trim();
+    if (!RegExp(r'^\d{4}$').hasMatch(code)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please enter a valid room code.")),
+        const SnackBar(content: Text("Please enter a 4-digit room code.")),
       );
       return;
     }
@@ -572,7 +572,7 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                 ),
                 const SizedBox(height: 3),
                 const Text(
-                  "Share a 6-letter code or direct link for 2–4 players.",
+                  "Share a 4-digit code or direct link for 2–4 players.",
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
@@ -690,16 +690,20 @@ class _MultiplayerHubDialogState extends State<MultiplayerHubDialog>
                         height: 44,
                         child: TextField(
                           controller: _joinRoomCtrl,
-                          textCapitalization: TextCapitalization.characters,
-                          maxLength: 10,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          maxLength: 4,
+                          onSubmitted: (_) => _joinPrivateRoom(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            letterSpacing: 1.8,
+                            letterSpacing: 3.0,
                           ),
                           decoration: InputDecoration(
-                            hintText: "e.g. K7M2P9",
+                            hintText: "e.g. 4829",
                             hintStyle: const TextStyle(
                               color: Colors.white38,
                               letterSpacing: 1,

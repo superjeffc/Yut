@@ -233,7 +233,7 @@ void main() {
 
         // Now verify Private Room Waiting Modal at this viewport
         controller.isPrivateRoom = true;
-        controller.multiplayerRoomId = "K7M2P9";
+        controller.multiplayerRoomId = "4829";
         controller.setWaitingForOpponentState(assignedIndex: 0);
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text("Waiting for Friend..."), findsOneWidget);

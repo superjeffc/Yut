@@ -68,9 +68,8 @@ class MatchmakingService extends ChangeNotifier {
   }
 
   static String generatePrivateRoomCode() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    final rand = Random();
-    return List.generate(6, (_) => chars[rand.nextInt(chars.length)]).join();
+    final rand = Random.secure();
+    return rand.nextInt(10000).toString().padLeft(4, '0');
   }
 
   void startSearch({

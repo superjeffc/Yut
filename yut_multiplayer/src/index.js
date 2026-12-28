@@ -609,6 +609,23 @@ export class YutGameRoom extends DurableObject {
     }
   }
 
+  _resetRoomForReuse() {
+    for (const p of this.players) {
+      this._clearGraceTimer(p);
+    }
+    this.maxPlayers = 2;
+    this.playerCount = 2;
+    this.players = [null, null];
+    this.isPrivate = false;
+    this.matchStarted = false;
+    this.moveSeq = 0;
+    this.firstPlayer = 0;
+    this.timeouts = [0, 0];
+    this.remainingTurnMs = null;
+    this.gameState = this._createInitialGameState(0, 4, 2);
+    this._stopTickLoopIfEmpty();
+  }
+
   _eliminatePlayer(seatIndex, reason, intentional, detachSocket = true) {
     const player = this.players[seatIndex];
     if (!player) return;
@@ -708,9 +725,10 @@ export class YutGameRoom extends DurableObject {
         playerIndex: seatIndex,
         playerName: player.name,
       });
-      // Clean up room if nobody is connected anymore
+      // Clean up room if nobody is connected anymore so 4-digit codes can be reused cleanly
       if (!this.players.some((p) => p && p.connected)) {
-        this.players = Array(this.maxPlayers).fill(null);
+        this._resetRoomForReuse();
+        return;
       }
       this._stopTickLoopIfEmpty();
       return;
@@ -730,6 +748,10 @@ export class YutGameRoom extends DurableObject {
       this._eliminatePlayer(seatIndex, "forfeit", true, true);
       if (this.playerCount <= 2) {
         this.players[seatIndex] = null;
+      }
+      if (this.gameState.isGameOver && !this.players.some((p) => p && p.connected)) {
+        this._resetRoomForReuse();
+        return;
       }
       this._stopTickLoopIfEmpty();
       return;
@@ -766,6 +788,10 @@ export class YutGameRoom extends DurableObject {
         if (this.playerCount <= 2) {
           this.players[seatIndex] = null;
         }
+        if (this.gameState.isGameOver && !this.players.some((p) => p && p.connected)) {
+          this._resetRoomForReuse();
+          return;
+        }
         this._stopTickLoopIfEmpty();
       }
     }, RECONNECT_GRACE_MS);
@@ -776,6 +802,10 @@ export class YutGameRoom extends DurableObject {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: CORS_HEADERS });
+    }
+
+    if (this.gameState.isGameOver && !this.players.some((p) => p && p.connected)) {
+      this._resetRoomForReuse();
     }
 
     // HTTP room status check for validating private room codes
