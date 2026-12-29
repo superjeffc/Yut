@@ -1,8 +1,18 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "com.superjeffc.yut",
-        "sha256_cert_fingerprints": ["FF:70:D5:6D:8F:07:D3:EA:C4:6B:74:A0:D8:33:06:53:03:71:E6:4A:63:A1:E8:DD:0A:48:50:41:93:71:70:DD"]
-      }
-    }]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.superjeffc.yut",
+      "sha256_cert_fingerprints": [
+        "FF:70:D5:6D:8F:07:D3:EA:C4:6B:74:A0:D8:33:06:53:03:71:E6:4A:63:A1:E8:DD:0A:48:50:41:93:71:70:DD",
+        "94:B0:9E:2C:28:5E:67:66:6B:8A:F7:9D:8F:51:F0:B9:BD:2C:54:70:C3:82:C9:C3:15:31:FE:45:58:20:E5:D5",
+        "8D:72:24:F4:4A:D4:8D:35:88:C5:20:B5:0F:1F:51:0A:69:D7:C5:0E:26:9E:14:47:22:00:AE:E3:B3:80:71:A6",
+        "6C:34:4E:04:D6:6E:13:9E:53:D5:42:5D:7A:1E:51:FC:13:0E:B0:D0:28:DF:EE:E0:B1:FE:3C:E4:79:05:CC:FC"
+      ]
+    }
+  }
+]
